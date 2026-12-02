@@ -1,0 +1,377 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>每日英文單字本</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700&family=Newsreader:opsz,wght@6..72,400;6..72,600&family=Noto+Sans+TC:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: calm and studious, a reader's own notebook
+   IDEA: a newspaper reader's word ledger, headwords set like a dictionary entry
+   PICTURE: the review card itself, large, right under the title
+   COLOUR and TYPE: white ground, ink #101418, one yellow slab on today's due count; Newsreader headwords, Manrope + Noto Sans TC
+   LAYOUT: figures strip, review card, today's words, passage, then the word bank */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#101418);--ink:light-dark(#101418,#eef1f4);--mute:light-dark(#56616d,#9ca7b3);--line:light-dark(#e2e6ea,#28303a);--card:light-dark(#f5f6f7,#171d25);--hi:#ffd84a;--bad:light-dark(#a8261d,#ff9188);--ok:light-dark(#1b6a3d,#86d9a6)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Manrope,"Noto Sans TC",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(22px,4vw,52px) max(5vw,16px)}
+.wrap{max-width:1040px;margin:0 auto}
+h1{font:700 clamp(30px,5vw,44px)/1.05 Manrope,"Noto Sans TC",sans-serif;margin:0;text-wrap:balance}
+h2{font:700 22px/1.2 Manrope,"Noto Sans TC",sans-serif;margin:0 0 14px}
+.sub{color:var(--mute);margin:6px 0 0}
+.top{display:flex;flex-wrap:wrap;gap:16px 28px;align-items:end;justify-content:space-between}
+nav{display:flex;gap:6px}
+nav a{padding:10px 16px;border-radius:999px;color:var(--ink);text-decoration:none;font-weight:600;border:1px solid var(--line);min-height:44px;display:inline-flex;align-items:center}
+nav a[aria-current=page]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.figs{display:grid;grid-template-columns:minmax(0,1.4fr) repeat(3,minmax(0,1fr));gap:12px;margin-top:22px}
+.fig{padding:14px 16px;border:1px solid var(--line);border-radius:12px}
+.fig b{display:block;font:700 clamp(26px,4vw,36px)/1.1 Manrope,sans-serif;white-space:nowrap}
+.fig span{color:var(--mute);font-size:14px}
+.fig.due{background:var(--hi);border-color:var(--hi);color:#101418}.fig.due span{color:#3a3520}
+.review{border:1px solid var(--line);border-radius:18px;padding:clamp(20px,4vw,40px);min-height:300px;display:flex;flex-direction:column;gap:14px;background:var(--card)}
+.prog{display:flex;justify-content:space-between;gap:12px;color:var(--mute);font-size:14px;flex-wrap:wrap}
+.bar{height:4px;background:var(--line);border-radius:4px;overflow:hidden}.bar i{display:block;height:100%;background:var(--ink)}
+.hw{font:600 clamp(36px,7vw,60px)/1.05 Newsreader,Georgia,serif;margin:6px 0 0;overflow-wrap:anywhere}
+.ipa{color:var(--mute);font-size:15px}
+.zh{font-size:19px;font-weight:600}
+.def{margin:0}
+.ex{margin:8px 0 0;padding-left:14px;border-left:3px solid var(--line)}
+.ex p{margin:0}.ex .t{color:var(--mute);font-size:15px}
+.ex em{font-style:normal;font-weight:700}
+.meta{color:var(--mute);font-size:14px}
+.btns{display:flex;flex-wrap:wrap;gap:10px;margin-top:auto;padding-top:8px}
+button{font:600 16px/1.2 Manrope,"Noto Sans TC",sans-serif;min-height:46px;padding:10px 18px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
+button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid var(--hi);outline-offset:2px}
+button small{display:block;font-weight:400;font-size:13px;color:var(--mute);margin-top:2px}
+button.again{border-color:var(--bad);color:var(--bad)}button.good{background:var(--ink);color:var(--bg);border-color:var(--ink)}button.good small{color:inherit;opacity:.75}
+button.main{background:var(--ink);color:var(--bg);border-color:var(--ink);flex:1}
+button.link{border:0;background:none;padding:6px 0;min-height:44px;text-decoration:underline;color:var(--mute)}
+.btns button{flex:1 1 130px}
+.done{margin:auto;text-align:center;max-width:34em}
+.done b{font:600 30px/1.2 Newsreader,serif;display:block;margin-bottom:6px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:14px}
+.card{border:1px solid var(--line);border-radius:14px;padding:18px;display:flex;flex-direction:column;gap:8px}
+.card .hw{font-size:32px}
+.card.known{opacity:.6}
+.nu{font-size:15px;margin:0}.nu b{font-weight:600}
+.col{font-size:15px;color:var(--mute);margin:0}
+.ctx{font-size:15px;margin:0;padding:10px 12px;background:var(--card);border-radius:8px}
+.days{display:flex;gap:8px;overflow-x:auto;padding-bottom:6px;margin-bottom:16px}
+.days button{flex:none;min-height:40px;padding:8px 14px;font-size:14px}
+.days button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.passage{font:400 19px/1.7 Newsreader,Georgia,serif;max-width:44em;margin:0}
+.passage mark{background:var(--hi);color:#101418;padding:0 2px;border-radius:2px}
+details{margin-top:10px}summary{cursor:pointer;color:var(--mute);min-height:44px;display:flex;align-items:center}
+.hook{font-size:15px;color:var(--mute)}.hook a{color:var(--ink)}
+.tools{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:14px}
+.tools input{flex:1 1 220px;font:16px Manrope,sans-serif;padding:10px 14px;min-height:46px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+.chips{display:flex;gap:6px;flex-wrap:wrap}.chips button{min-height:44px;padding:8px 14px;font-size:14px}
+.chips button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+table{width:100%;border-collapse:collapse}
+th{text-align:left;font-size:13px;color:var(--mute);font-weight:600;padding:8px 10px;border-bottom:1px solid var(--line)}
+td{padding:10px;border-bottom:1px solid var(--line);vertical-align:top}
+td.w{font:600 19px/1.3 Newsreader,serif}td.n{text-align:right;white-space:nowrap}td.d{white-space:nowrap}
+tr.row{cursor:pointer}tr.row:hover td{background:var(--card)}
+tr.det td{background:var(--card)}
+.pill{display:inline-block;font-size:13px;padding:2px 10px;border-radius:999px;border:1px solid var(--line);white-space:nowrap}
+.pill.k{color:var(--ok);border-color:var(--ok)}.pill.f{color:var(--bad);border-color:var(--bad)}
+.note{color:var(--mute);font-size:14px;margin:10px 0 0}
+.empty{color:var(--mute);padding:28px 0}
+.grid.one{grid-template-columns:minmax(0,1fr)}
+.clin{display:flex;flex-direction:column;gap:10px;margin-top:6px}
+.clin table{font-size:15px}.clin td.w{font-size:17px}
+.quiz{padding:14px;border:1px dashed var(--line);border-radius:10px}
+.quiz p{margin:0 0 10px}.blank{display:inline-block;min-width:4em;border-bottom:2px solid var(--ink)}
+.opts{display:flex;flex-wrap:wrap;gap:8px}.opts button{min-height:44px;padding:8px 14px;font:600 16px/1.2 Newsreader,Georgia,serif}
+.opts button.ok{border-color:var(--ok);color:var(--ok)}.opts button.bad{border-color:var(--bad);color:var(--bad)}
+.why{font-size:15px;color:var(--mute);margin:10px 0 0!important}
+.login{max-width:420px;display:flex;flex-direction:column;gap:8px;border:1px solid var(--line);border-radius:16px;padding:clamp(20px,4vw,32px);background:var(--card)}
+.login label{font-size:14px;color:var(--mute);margin-top:6px}
+.login input{font:16px Manrope,sans-serif;padding:10px 14px;min-height:46px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+nav .link{padding:10px 8px}
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:10px;font-size:15px;display:none;z-index:9}
+[hidden]{display:none!important}
+@media(max-width:600px){.figs{grid-template-columns:repeat(2,minmax(0,1fr))}.fig.due{grid-column:1/-1}table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:6em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:5.5em;margin-inline-start:-6em;white-space:normal;color:var(--mute);font:13px Manrope,sans-serif}.stack td:empty{display:none}.stack tr.det{display:block}.stack tr.det td{padding:12px}.stack tr.det td::before{display:none}}
+@media(prefers-reduced-motion:no-preference){.bar i{transition:width .3s}}
+</style><script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script></head><body>
+<header class="band" style="padding-bottom:8px"><div class="wrap">
+  <div class="top">
+    <div><h1>每日英文單字本</h1><p class="sub" id="today"></p></div>
+    <nav class="appbit" hidden><a href="#today" id="nav-today">今日</a><a href="#words" id="nav-words">單字庫</a><button id="signout" class="link" hidden>登出</button></nav>
+  </div>
+  <div class="figs appbit" id="figs" hidden></div>
+</div></header>
+
+<section id="auth" class="band" style="padding-top:20px"><div class="wrap">
+  <form id="auth-form" class="login">
+    <h2>登入單字本</h2>
+    <p class="meta" style="margin:0 0 6px">只有擁有者帳號能讀取與修改資料。第一次使用請先註冊。</p>
+    <label for="email">Email</label><input id="email" type="email" autocomplete="email" required>
+    <label for="password">密碼（至少 8 個字元）</label><input id="password" type="password" autocomplete="current-password" minlength="8" required>
+    <div class="btns"><button type="submit" id="signin" class="good">登入</button><button type="submit" id="signup">註冊</button></div>
+    <p class="note" id="auth-msg" role="status"></p>
+  </form>
+</div></section>
+<main id="app" hidden>
+<section id="v-today">
+  <div class="band" style="padding-top:20px"><div class="wrap">
+    <div class="review" id="review" aria-live="polite"></div>
+    <p class="note">快捷鍵：空白鍵顯示釋義，1／2／3 分別為不記得、模糊、記得。評分會決定下次複習日期：不記得隔天再考，記得則間隔逐漸拉長；間隔達 21 天視為已掌握。</p>
+  </div></div>
+  <div class="band" style="padding-top:0" id="clinic-band" hidden><div class="wrap" id="clinic"></div></div>
+  <div class="band" style="padding-top:0"><div class="wrap">
+    <h2 id="day-title">今日新字</h2>
+    <div class="days" id="days"></div>
+    <div class="grid" id="newwords"></div>
+  </div></div>
+  <div class="band" style="padding-top:0"><div class="wrap" id="passage-box"></div></div>
+</section>
+
+<section id="v-words" hidden>
+  <div class="band" style="padding-top:20px"><div class="wrap">
+    <div class="tools">
+      <input id="q" type="search" placeholder="搜尋單字或中文釋義" autocomplete="off">
+      <div class="chips" id="chips">
+        <button data-f="all" aria-pressed="true">全部</button>
+        <button data-f="learning" aria-pressed="false">學習中</button>
+        <button data-f="weak" aria-pressed="false">常忘記</button>
+        <button data-f="known" aria-pressed="false">已掌握</button>
+      </div>
+    </div>
+    <table class="stack"><thead><tr><th>單字</th><th>中文</th><th>狀態</th><th>下次複習</th><th style="text-align:right">忘記次數</th></tr></thead><tbody id="tb"></tbody></table>
+    <p class="empty" id="tb-empty" hidden>沒有符合的單字。</p>
+  </div></div>
+</section>
+</main>
+<div id="toast" role="status"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0/dist/umd/supabase.js"></script>
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const em=s=>esc(s).replace(/\*\*(.+?)\*\*/g,'<em>$1</em>');
+const safeUrl=u=>typeof u==='string'&&u.startsWith('https://')?u:'';
+const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Taipei'}).format(new Date());
+const addDays=(d,n)=>{const t=new Date(d+'T00:00:00Z');t.setUTCDate(t.getUTCDate()+n);return t.toISOString().slice(0,10)};
+const diff=(a,b)=>Math.round((Date.parse(a+'T00:00:00Z')-Date.parse(b+'T00:00:00Z'))/864e5);
+const rel=d=>{if(!d)return '—';const n=diff(d,today);return n<=0?(n===0?'今天':`逾期 ${-n} 天`):n===1?'明天':`${n} 天後`};
+const LEECH=4;
+let clinics=[],quizPick=new Map();
+let loaded=false,words=new Map(),days=[],queue=null,qi=0,revealed=false,undo=[],selDay=null,filter='all',query='',openId=null,busy=false,status='連線中…';
+
+$('#today').textContent=today.replace(/-/g,' / ')+'　台北時間';
+
+function toast(m){const t=$('#toast');t.textContent=m;t.style.display='block';clearTimeout(toast.h);toast.h=setTimeout(()=>t.style.display='none',2600)}
+
+function sched(w,g){
+  let iv=+w.interval||0,ease=+w.ease||2.5,reps=+w.reps||0,lapses=+w.lapses||0;
+  if(g==='again'){reps=0;lapses++;iv=1;ease=Math.max(1.3,ease-0.2)}
+  else if(g==='hard'){iv=Math.max(2,Math.round(Math.max(iv,1)*1.2));ease=Math.max(1.3,ease-0.15)}
+  else{reps++;iv=reps===1?3:reps===2?7:Math.max(iv+1,Math.round(iv*ease))}
+  return{interval:iv,ease:+ease.toFixed(2),reps,lapses,due:addDays(today,iv),status:iv>=21?'known':'learning',last_reviewed:today,last_grade:g};
+}
+const snap=w=>({interval:w.interval??0,ease:w.ease??2.5,reps:w.reps??0,lapses:w.lapses??0,due:w.due??today,status:w.status||'learning',last_reviewed:w.last_reviewed??null,last_grade:w.last_grade??null,history:w.history||[],suspended:!!w.suspended,leech_since:w.leech_since??null});
+
+function buildQueue(){
+  queue=[...words.values()].filter(w=>w.due&&w.due<=today&&w.added!==today&&w.last_reviewed!==today&&!w.suspended)
+    .sort((a,b)=>a.due<b.due?-1:a.due>b.due?1:(b.lapses||0)-(a.lapses||0)).map(w=>w.id);
+  qi=0;revealed=false;
+}
+
+function figs(){
+  const all=[...words.values()],known=all.filter(w=>w.status==='known').length;
+  const left=queue?Math.max(0,queue.length-qi):0;
+  $('#figs').innerHTML=`<div class="fig due"><b>${left}</b><span>今天待複習</span></div>
+  <div class="fig"><b>${all.length-known}</b><span>學習中</span></div>
+  <div class="fig"><b>${known}</b><span>已掌握</span></div>
+  <div class="fig"><b>${all.filter(w=>w.suspended).length}</b><span>頑固字待特訓</span></div>`;
+}
+
+function exHtml(w,n){return (Array.isArray(w.examples)?w.examples:[]).slice(0,n).map(e=>`<div class="ex"><p>${em(e.en)}</p><p class="t">${esc(e.zh)}</p></div>`).join('')}
+
+function review(){
+  const r=$('#review');
+  if(!loaded){r.innerHTML=`<div class="done"><b>${esc(status)}</b></div>`;return}
+  if(!queue||qi>=queue.length){
+    const n=queue?queue.length:0;
+    r.innerHTML=`<div class="done"><b>${n?'今天的複習完成了':'今天沒有待複習的單字'}</b><p class="meta">${n?`共複習 ${n} 個字。`:'新單字會在隔天第一次出現在這裡。'}先讀下方今日新字與短文。</p>${undo.length?'<button class="link" id="undo">復原上一個評分</button>':''}</div>`;
+    return;
+  }
+  const w=words.get(queue[qi]);if(!w){qi++;return review()}
+  const pct=Math.round(qi/queue.length*100),prev=[ 'again','hard','good'].map(g=>rel(sched(w,g).due));
+  r.innerHTML=`<div class="prog"><span>複習 ${qi+1} / ${queue.length}</span><span>${w.lapses?`忘記過 ${w.lapses} 次・`:''}加入於 ${esc(w.added||'')}</span></div>
+  <div class="bar"><i style="width:${pct}%"></i></div>
+  <div><p class="hw">${esc(w.word||w.id)}</p><span class="ipa">${esc(w.ipa)} ${esc(w.pos)}</span></div>
+  ${revealed?`<div class="zh">${esc(w.zh)}</div><p class="def">${esc(w.en_def)}</p>${exHtml(w,2)}${w.nuance?`<p class="nu"><b>辨析</b>　${esc(w.nuance)}</p>`:''}
+  <div class="btns"><button class="again" data-g="again">不記得<small>${prev[0]}再考</small></button><button data-g="hard">模糊<small>${prev[1]}再考</small></button><button class="good" data-g="good">記得<small>${prev[2]}再考</small></button></div>`
+  :`<p class="meta">先回想意思與用法，再翻開答案。</p><div class="btns"><button class="main" id="reveal">顯示釋義</button></div>`}
+  ${undo.length?'<button class="link" id="undo" style="align-self:flex-start">復原上一個評分</button>':''}`;
+}
+
+function card(w){
+  if(!w)return '';
+  const col=Array.isArray(w.collocations)&&w.collocations.length?`<p class="col">常見搭配：${w.collocations.map(esc).join('；')}</p>`:'';
+  const src=safeUrl(w.source&&w.source.url);
+  return `<article class="card${w.status==='known'?' known':''}">
+  <div><p class="hw">${esc(w.word||w.id)}</p><span class="ipa">${esc(w.ipa)} ${esc(w.pos)}</span></div>
+  <div class="zh">${esc(w.zh)}</div><p class="def">${esc(w.en_def)}</p>
+  ${w.nuance?`<p class="nu"><b>辨析</b>　${esc(w.nuance)}</p>`:''}${col}${exHtml(w,3)}
+  ${w.context?`<p class="ctx">${esc(w.context)}${src?` <a href="${esc(src)}">來源</a>`:''}</p>`:''}
+  ${w.clinic?`<details><summary>特訓教材（${esc(w.clinic.date||'')}）</summary>${clinicHtml(w)}</details>`:''}
+  <p class="meta">${w.suspended?'頑固字：暫停每日複習，等待週日特訓':w.status==='known'?'已標為掌握':`下次複習：${rel(w.due)}`}</p>
+  ${w.status==='known'?`<button class="link" data-relearn="${esc(w.id)}">移回學習中</button>`:`<button data-known="${esc(w.id)}">這個字我本來就會</button>`}
+  </article>`;
+}
+
+function clinicHtml(w){
+  const c=w.clinic;if(!c)return '';
+  const ct=Array.isArray(c.contrast)?c.contrast:[],qz=Array.isArray(c.quiz)?c.quiz:[];
+  return `<div class="clin">
+  ${c.diagnosis?`<p class="nu"><b>可能卡住的原因</b>　${esc(c.diagnosis)}</p>`:''}
+  ${ct.length?`<table class="stack"><thead><tr><th>容易混淆的字</th><th>中文</th><th>差別</th></tr></thead><tbody>${ct.map(x=>`<tr><td class="w">${esc(x.word)}</td><td>${esc(x.zh)}</td><td>${esc(x.diff)}</td></tr>`).join('')}</tbody></table>`:''}
+  ${c.roots?`<p class="nu"><b>字源與構詞</b>　${esc(c.roots)}</p>`:''}
+  ${c.anchor?`<p class="nu"><b>記憶點</b>　${esc(c.anchor)}</p>`:''}
+  ${exHtml({examples:c.examples},4)}
+  ${qz.map((q,i)=>{const k=w.id+':'+i,p=quizPick.get(k),ans=String(q.answer??'');
+    return `<div class="quiz"><p>${esc(q.q).replace(/_{3,}/,'<span class="blank"></span>')}</p><div class="opts">${(Array.isArray(q.options)?q.options:[]).map(o=>{const s=String(o);const cls=p==null?'':s===ans?'ok':s===p?'bad':'';return `<button data-quiz="${esc(k)}" data-opt="${esc(s)}" class="${cls}">${esc(s)}</button>`}).join('')}</div>${p!=null?`<p class="why">${p===ans?'答對了。':`正確答案是 ${esc(ans)}。`}${esc(q.why)}</p>`:''}</div>`}).join('')}
+  </div>`;
+}
+
+function clinicSec(){
+  const waiting=[...words.values()].filter(w=>w.suspended),c=clinics[0],show=!!(c&&c.date&&diff(today,c.date)<=6);
+  $('#clinic-band').hidden=!waiting.length&&!show;
+  if($('#clinic-band').hidden)return;
+  $('#clinic').innerHTML=`<h2>頑固字特訓</h2>
+  ${waiting.length?`<p class="note" style="margin:0 0 14px">等待特訓：${waiting.map(w=>esc(w.word||w.id)).join('、')}。這些字已暫停每日複習，週日早上會產生專門教材，之後重新開始複習。</p>`:''}
+  ${show?`${c.note?`<p class="meta" style="margin:0 0 14px">${esc(c.note)}</p>`:''}<div class="grid one">${(Array.isArray(c.words)?c.words:[]).map(id=>{const w=words.get(id);return w?`<article class="card"><div><p class="hw">${esc(w.word||w.id)}</p><span class="ipa">${esc(w.ipa)} ${esc(w.pos)}</span></div><div class="zh">${esc(w.zh)}</div>${clinicHtml(w)}<p class="meta">特訓日期 ${esc(c.date)}，下次複習：${rel(w.due)}</p></article>`:''}).join('')}</div>`:''}`;
+}
+
+function today_(){
+  const d=days.find(x=>x.id===selDay)||days[0];
+  $('#days').innerHTML=days.slice(0,30).map(x=>`<button data-day="${esc(x.id)}" aria-pressed="${x===d}">${x.id===today?'今天':esc(x.id.slice(5).replace('-','/'))}</button>`).join('');
+  if(!d){$('#day-title').textContent='今日新字';$('#newwords').innerHTML=`<p class="empty">${loaded?'還沒有任何課程。排程每天早上 6:51 會在這裡加入 5 個新字。':esc(status)}</p>`;$('#passage-box').innerHTML='';return}
+  $('#day-title').textContent=d.id===today?'今日新字':`${d.id} 的新字`;
+  $('#newwords').innerHTML=(Array.isArray(d.new)?d.new:[]).map(id=>card(words.get(id))).join('');
+  const hk=d.hook||{},u=safeUrl(hk.url);
+  $('#passage-box').innerHTML=d.passage_en?`<h2>短文：把今天的字放回新聞裡</h2>
+  ${hk.title?`<p class="hook">新聞背景：${u?`<a href="${esc(u)}">${esc(hk.title)}</a>`:esc(hk.title)}${hk.source?`（${esc(hk.source)}）`:''}</p>`:''}
+  <p class="passage">${esc(d.passage_en).replace(/\*\*(.+?)\*\*/g,'<mark>$1</mark>')}</p>
+  ${d.passage_zh?`<details><summary>顯示中文翻譯</summary><p>${esc(d.passage_zh)}</p></details>`:''}
+  ${Array.isArray(d.weak)&&d.weak.length?`<p class="note">短文中也重複使用了較常忘記的舊字：${d.weak.map(esc).join('、')}</p>`:''}`:'';
+}
+
+function bank(){
+  const q=query.trim().toLowerCase();
+  const list=[...words.values()].filter(w=>filter==='all'||(filter==='known'?w.status==='known':filter==='weak'?(w.lapses||0)>=2:w.status!=='known'))
+    .filter(w=>!q||(w.word||'').toLowerCase().includes(q)||(w.zh||'').includes(q))
+    .sort((a,b)=>(a.word||a.id).localeCompare(b.word||b.id));
+  $('#tb-empty').hidden=list.length>0;
+  $('#tb').innerHTML=list.map(w=>{const st=w.suspended?'<span class="pill f">頑固字</span>':w.status==='known'?'<span class="pill k">已掌握</span>':(w.lapses||0)>=2?'<span class="pill f">常忘記</span>':'<span class="pill">學習中</span>';
+    return `<tr class="row" data-open="${esc(w.id)}" tabindex="0"><td class="w">${esc(w.word||w.id)}</td><td>${esc(w.zh)}</td><td>${st}</td><td class="d">${w.status==='known'?esc(w.due||''):rel(w.due)}</td><td class="n">${+w.lapses||0}</td></tr>`
+    +(openId===w.id?`<tr class="det"><td colspan="5">${card(w)}</td></tr>`:'')}).join('');
+}
+
+function route(){const v=location.hash==='#words'?'words':'today';$('#v-today').hidden=v!=='today';$('#v-words').hidden=v!=='words';
+  $('#nav-today').setAttribute('aria-current',v==='today'?'page':'false');$('#nav-words').setAttribute('aria-current',v==='words'?'page':'false')}
+function render(){figs();review();clinicSec();today_();bank()}
+
+const toRow=d=>{const r={...d};if('interval' in r){r.interval_days=r.interval;delete r.interval}return r};
+const fromWord=r=>({...r,interval:r.interval_days});
+function applyLocal(id,data){const w=words.get(id);if(w)words.set(id,{...w,...data})}
+async function save(id,data){
+  const {data:rows,error}=await sb.from('words').update(toRow(data)).eq('id',id).select('id');
+  if(error)throw error;if(!rows||!rows.length)throw new Error('denied');applyLocal(id,data);
+}
+async function write(id,data,undoEntry,msg){
+  if(!sb||busy)return false;busy=true;
+  try{await save(id,data);if(undoEntry)undo.push(undoEntry);if(msg)toast(msg);busy=false;render();return true}
+  catch(e){toast(e&&e.message==='denied'?'你目前沒有修改權限。':'儲存失敗，請稍後再試。');busy=false;return false}
+}
+async function grade(g){
+  const id=queue&&queue[qi],w=words.get(id);if(!w)return;
+  const next=sched(w,g);next.history=[...(Array.isArray(w.history)?w.history:[]),{d:today,g}].slice(-30);
+  const leech=g==='again'&&next.lapses-(+w.lapses_at_clinic||0)>=LEECH;
+  if(leech){next.suspended=true;next.leech_since=today}
+  if(await write(id,next,{id,prev:snap(w),qi},leech?`${w.word} 已忘記 ${next.lapses} 次，移到頑固字，週日會有專門教材`:'')){qi++;revealed=false;render()}
+}
+async function doUndo(){const u=undo.pop();if(!u||!sb)return;busy=false;
+  try{await save(u.id,u.prev);if(u.qi!=null){qi=u.qi;revealed=true}toast('已復原')}catch(e){undo.push(u);toast('復原失敗')}render()}
+
+document.addEventListener('click',e=>{
+  const t=e.target.closest('button,tr.row');if(!t)return;
+  if(t.id==='reveal'){revealed=true;review()}
+  else if(t.dataset.g)grade(t.dataset.g);
+  else if(t.id==='undo')doUndo();
+  else if(t.dataset.known){const w=words.get(t.dataset.known);if(w)write(w.id,{status:'known',interval:60,reps:3,due:addDays(today,60),last_reviewed:today,last_grade:'known'},{id:w.id,prev:snap(w),qi:null},`已將 ${w.word} 標為掌握`)}
+  else if(t.dataset.relearn){const w=words.get(t.dataset.relearn);if(w)write(w.id,{status:'learning',interval:1,reps:0,due:addDays(today,1)},{id:w.id,prev:snap(w),qi:null},`${w.word} 明天會再出現`)}
+  else if(t.dataset.quiz){if(!quizPick.has(t.dataset.quiz)){quizPick.set(t.dataset.quiz,t.dataset.opt);clinicSec();bank()}}
+  else if(t.dataset.day){selDay=t.dataset.day;today_()}
+  else if(t.dataset.f){filter=t.dataset.f;for(const b of document.querySelectorAll('#chips button'))b.setAttribute('aria-pressed',b===t);bank()}
+  else if(t.dataset.open){openId=openId===t.dataset.open?null:t.dataset.open;bank()}
+});
+document.addEventListener('keydown',e=>{
+  if(e.target.matches('input'))return;
+  if(e.key==='Enter'&&e.target.matches('tr.row')){openId=openId===e.target.dataset.open?null:e.target.dataset.open;bank();return}
+  if(location.hash==='#words'||!queue||qi>=queue.length)return;
+  if(e.key===' '&&!revealed){e.preventDefault();revealed=true;review()}
+  else if(revealed&&['1','2','3'].includes(e.key))grade(['again','hard','good'][+e.key-1]);
+});
+$('#q').addEventListener('input',e=>{query=e.target.value;bank()});
+window.addEventListener('hashchange',route);route();render();
+
+const SB_URL='https://jeifueyvqttiwbvgrjwf.supabase.co',SB_KEY='sb_publishable_CAyDEkuw8pvvh4NPp1RaUg_VlI62_Nt';
+let sb=null,session=null,lastLoad=0;
+function showApp(on){$('#auth').hidden=on;$('#app').hidden=!on;$('#signout').hidden=!on;for(const x of document.querySelectorAll('.appbit'))x.hidden=!on}
+async function load(){
+  if(!sb||!session)return;
+  const [w,d,c]=await Promise.all([
+    sb.from('words').select('*'),
+    sb.from('days').select('*').order('date',{ascending:false}).limit(30),
+    sb.from('clinics').select('*').order('date',{ascending:false}).limit(1)]);
+  const err=w.error||d.error||c.error;
+  if(err){status='讀取單字庫失敗：'+(err.message||'');loaded=false;render();return}
+  words=new Map(w.data.map(r=>[r.id,fromWord(r)]));
+  days=d.data.map(r=>({...r,id:r.date,new:r.new_words}));
+  clinics=c.data.map(r=>({...r,id:r.date}));
+  lastLoad=Date.now();loaded=true;
+  if(!undo.length&&(!queue||qi===0))buildQueue();render();
+}
+async function afterLogin(){
+  showApp(true);status='讀取中…';loaded=false;render();
+  const {data,error}=await sb.from('app_owner').select('user_id');
+  if(error||!data||!data.length){status='這個帳號沒有單字本的存取權限。';render();return}
+  await load();
+}
+function authMsg(m){$('#auth-msg').textContent=m}
+$('#auth-form').addEventListener('submit',async e=>{
+  e.preventDefault();if(!sb)return;
+  const email=$('#email').value.trim(),password=$('#password').value,signup=e.submitter&&e.submitter.id==='signup';
+  if(!email||password.length<8){authMsg('請輸入 email 與至少 8 個字元的密碼。');return}
+  authMsg(signup?'註冊中…':'登入中…');
+  if(signup){
+    const {data,error}=await sb.auth.signUp({email,password,options:{emailRedirectTo:location.origin+location.pathname}});
+    if(error){authMsg('註冊失敗：'+error.message);return}
+    authMsg(data.session?'註冊完成。':'註冊完成，請到信箱點確認信的連結（若跳到無法開啟的頁面也沒關係，帳號已確認），再回來登入。');
+  }else{
+    const {error}=await sb.auth.signInWithPassword({email,password});
+    if(error)authMsg(error.message==='Email not confirmed'?'這個 email 還沒確認，請先點確認信的連結。':'登入失敗：email 或密碼錯誤。');
+  }
+});
+$('#signout').addEventListener('click',async()=>{if(sb)await sb.auth.signOut()});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&session&&Date.now()-lastLoad>60000&&!busy)load()});
+if(!window.supabase){status='無法載入 Supabase 程式庫，請檢查網路後重新整理。';showApp(true);render()}
+else{
+  sb=window.supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true}});
+  sb.auth.onAuthStateChange((ev,s)=>{
+    const had=!!session;session=s;
+    if(s&&!had)setTimeout(afterLogin,0);
+    if(!s){showApp(false);words=new Map();days=[];clinics=[];queue=null;undo=[];loaded=false;authMsg('')}
+  });
+}
+}
+</script>
+</body>
+</html>
