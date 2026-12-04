@@ -44,6 +44,7 @@ nav a[aria-current=page]{background:var(--ink);color:var(--bg);border-color:var(
 .ex{margin:8px 0 0;padding-left:14px;border-left:3px solid var(--line)}
 .ex p{margin:0}.ex .t{color:var(--mute);font-size:15px}
 .ex em{font-style:normal;font-weight:700}
+.ex.hint{border-left-color:var(--hi);font:400 18px/1.6 Newsreader,Georgia,serif}
 .meta{color:var(--mute);font-size:14px}
 .btns{display:flex;flex-wrap:wrap;gap:10px;margin-top:auto;padding-top:8px}
 button{font:600 16px/1.2 Manrope,"Noto Sans TC",sans-serif;min-height:46px;padding:10px 18px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
@@ -122,7 +123,7 @@ nav .link{padding:10px 8px}
 <section id="v-today">
   <div class="band" style="padding-top:20px"><div class="wrap">
     <div class="review" id="review" aria-live="polite"></div>
-    <p class="note">快捷鍵：空白鍵顯示釋義，1／2／3 分別為不記得、模糊、記得。評分會決定下次複習日期：不記得隔天再考，記得則間隔逐漸拉長；間隔達 21 天視為已掌握。</p>
+    <p class="note">快捷鍵：空白鍵顯示釋義，H 顯示例句提示，1／2／3 分別為不記得、模糊、記得（看過例句時 3 也算模糊）。評分會決定下次複習日期：不記得隔天再考，記得則間隔逐漸拉長；間隔達 21 天視為已掌握。</p>
   </div></div>
   <div class="band" style="padding-top:0" id="clinic-band" hidden><div class="wrap" id="clinic"></div></div>
   <div class="band" style="padding-top:0"><div class="wrap">
@@ -164,6 +165,8 @@ const diff=(a,b)=>Math.round((Date.parse(a+'T00:00:00Z')-Date.parse(b+'T00:00:00
 const rel=d=>{if(!d)return '—';const n=diff(d,today);return n<=0?(n===0?'今天':`逾期 ${-n} 天`):n===1?'明天':`${n} 天後`};
 const LEECH=4;
 let clinics=[],quizPick=new Map();
+let hint=-1;
+const hintPool=w=>[...(Array.isArray(w.examples)?w.examples:[]),...(w.clinic&&Array.isArray(w.clinic.examples)?w.clinic.examples:[])].filter(e=>e&&e.en);
 let loaded=false,words=new Map(),days=[],queue=null,qi=0,revealed=false,undo=[],selDay=null,filter='all',query='',openId=null,busy=false,status='連線中…';
 
 $('#today').textContent=today.replace(/-/g,' / ')+'　台北時間';
@@ -182,7 +185,7 @@ const snap=w=>({interval:w.interval??0,ease:w.ease??2.5,reps:w.reps??0,lapses:w.
 function buildQueue(){
   queue=[...words.values()].filter(w=>w.due&&w.due<=today&&w.added!==today&&w.last_reviewed!==today&&!w.suspended)
     .sort((a,b)=>a.due<b.due?-1:a.due>b.due?1:(b.lapses||0)-(a.lapses||0)).map(w=>w.id);
-  qi=0;revealed=false;
+  qi=0;revealed=false;hint=-1;
 }
 
 function figs(){
@@ -209,9 +212,11 @@ function review(){
   r.innerHTML=`<div class="prog"><span>複習 ${qi+1} / ${queue.length}</span><span>${w.lapses?`忘記過 ${w.lapses} 次・`:''}加入於 ${esc(w.added||'')}</span></div>
   <div class="bar"><i style="width:${pct}%"></i></div>
   <div><p class="hw">${esc(w.word||w.id)}</p><span class="ipa">${esc(w.ipa)} ${esc(w.pos)}</span></div>
+  ${hint>=0?(()=>{const pool=hintPool(w),e=pool[hint%pool.length];return `<div class="ex hint"><p>${em(e.en)}</p></div>${!revealed&&pool.length>1?'<button class="link" id="hint-next" style="align-self:flex-start">換一句例句</button>':''}`})():''}
   ${revealed?`<div class="zh">${esc(w.zh)}</div><p class="def">${esc(w.en_def)}</p>${exHtml(w,2)}${w.nuance?`<p class="nu"><b>辨析</b>　${esc(w.nuance)}</p>`:''}
-  <div class="btns"><button class="again" data-g="again">不記得<small>${prev[0]}再考</small></button><button data-g="hard">模糊<small>${prev[1]}再考</small></button><button class="good" data-g="good">記得<small>${prev[2]}再考</small></button></div>`
-  :`<p class="meta">先回想意思與用法，再翻開答案。</p><div class="btns"><button class="main" id="reveal">顯示釋義</button></div>`}
+  ${hint>=0?'<p class="meta">看過例句才想起來，這次最高算「模糊」。</p>':''}
+  <div class="btns"><button class="again" data-g="again">不記得<small>${prev[0]}再考</small></button><button data-g="hard" class="${hint>=0?'good':''}">模糊${hint>=0?'（看例句後想起來）':''}<small>${prev[1]}再考</small></button>${hint>=0?'':`<button class="good" data-g="good">記得<small>${prev[2]}再考</small></button>`}</div>`
+  :`<p class="meta">${hint>=0?'看了例句後想起來的話，這次最高算「模糊」。':'先回想意思與用法，再翻開答案；不確定可以先看一句例句。'}</p><div class="btns">${hint<0&&hintPool(w).length?'<button id="hint">給我一個例句</button>':''}<button class="main" id="reveal">顯示釋義</button></div>`}
   ${undo.length?'<button class="link" id="undo" style="align-self:flex-start">復原上一個評分</button>':''}`;
 }
 
@@ -296,17 +301,20 @@ async function write(id,data,undoEntry,msg){
 }
 async function grade(g){
   const id=queue&&queue[qi],w=words.get(id);if(!w)return;
-  const next=sched(w,g);next.history=[...(Array.isArray(w.history)?w.history:[]),{d:today,g}].slice(-30);
+  if(hint>=0&&g==='good')g='hard';
+  const next=sched(w,g);next.history=[...(Array.isArray(w.history)?w.history:[]),hint>=0?{d:today,g,hint:true}:{d:today,g}].slice(-30);
   const leech=g==='again'&&next.lapses-(+w.lapses_at_clinic||0)>=LEECH;
   if(leech){next.suspended=true;next.leech_since=today}
-  if(await write(id,next,{id,prev:snap(w),qi},leech?`${w.word} 已忘記 ${next.lapses} 次，移到頑固字，週日會有專門教材`:'')){qi++;revealed=false;render()}
+  if(await write(id,next,{id,prev:snap(w),qi,hint},leech?`${w.word} 已忘記 ${next.lapses} 次，移到頑固字，週日會有專門教材`:'')){qi++;revealed=false;hint=-1;render()}
 }
 async function doUndo(){const u=undo.pop();if(!u||!sb)return;busy=false;
-  try{await save(u.id,u.prev);if(u.qi!=null){qi=u.qi;revealed=true}toast('已復原')}catch(e){undo.push(u);toast('復原失敗')}render()}
+  try{await save(u.id,u.prev);if(u.qi!=null){qi=u.qi;revealed=true;hint=u.hint??-1}toast('已復原')}catch(e){undo.push(u);toast('復原失敗')}render()}
 
 document.addEventListener('click',e=>{
   const t=e.target.closest('button,tr.row');if(!t)return;
   if(t.id==='reveal'){revealed=true;review()}
+  else if(t.id==='hint'){hint=0;review()}
+  else if(t.id==='hint-next'){hint++;review()}
   else if(t.dataset.g)grade(t.dataset.g);
   else if(t.id==='undo')doUndo();
   else if(t.dataset.known){const w=words.get(t.dataset.known);if(w)write(w.id,{status:'known',interval:60,reps:3,due:addDays(today,60),last_reviewed:today,last_grade:'known'},{id:w.id,prev:snap(w),qi:null},`已將 ${w.word} 標為掌握`)}
@@ -321,6 +329,7 @@ document.addEventListener('keydown',e=>{
   if(e.key==='Enter'&&e.target.matches('tr.row')){openId=openId===e.target.dataset.open?null:e.target.dataset.open;bank();return}
   if(location.hash==='#words'||!queue||qi>=queue.length)return;
   if(e.key===' '&&!revealed){e.preventDefault();revealed=true;review()}
+  else if(!revealed&&(e.key==='h'||e.key==='H')){const w=words.get(queue[qi]);if(w&&hintPool(w).length){hint=hint<0?0:hint+1;review()}}
   else if(revealed&&['1','2','3'].includes(e.key))grade(['again','hard','good'][+e.key-1]);
 });
 $('#q').addEventListener('input',e=>{query=e.target.value;bank()});
