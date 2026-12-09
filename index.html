@@ -7,6 +7,8 @@
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#101418">
 <meta name="apple-mobile-web-app-title" content="單字本">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700&family=Newsreader:opsz,wght@6..72,400;6..72,600&family=Noto+Sans+TC:wght@400;600&display=swap" rel="stylesheet">
@@ -48,7 +50,7 @@ nav a[aria-current=page]{background:var(--ink);color:var(--bg);border-color:var(
 .meta{color:var(--mute);font-size:14px}
 .btns{display:flex;flex-wrap:wrap;gap:10px;margin-top:auto;padding-top:8px}
 button{font:600 16px/1.2 Manrope,"Noto Sans TC",sans-serif;min-height:46px;padding:10px 18px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
-button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,summary:focus-visible{outline:3px solid var(--hi);outline-offset:2px}
+button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,summary:focus-visible,tr.row:focus-visible{outline:3px solid var(--hi);outline-offset:2px}
 button small{display:block;font-weight:400;font-size:13px;color:var(--mute);margin-top:2px}
 button.again{border-color:var(--bad);color:var(--bad)}button.good{background:var(--ink);color:var(--bg);border-color:var(--ink)}button.good small{color:inherit;opacity:.75}
 button.main{background:var(--ink);color:var(--bg);border-color:var(--ink);flex:1}
@@ -64,7 +66,7 @@ button.link{border:0;background:none;padding:6px 0;min-height:44px;text-decorati
 .col{font-size:15px;color:var(--mute);margin:0}
 .ctx{font-size:15px;margin:0;padding:10px 12px;background:var(--card);border-radius:8px}
 .days{display:flex;gap:8px;overflow-x:auto;padding-bottom:6px;margin-bottom:16px}
-.days button{flex:none;min-height:40px;padding:8px 14px;font-size:14px}
+.days button{flex:none;min-height:44px;padding:8px 14px;font-size:14px}
 .days button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
 .passage{font:400 19px/1.7 Newsreader,Georgia,serif;max-width:44em;margin:0}
 .passage mark{background:var(--hi);color:#101418;padding:0 2px;border-radius:2px}
@@ -105,15 +107,39 @@ button.link.on{color:var(--ink);font-weight:700}
 .login input{font:16px Manrope,sans-serif;padding:10px 14px;min-height:46px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
 nav .link{padding:10px 8px}
 #toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:10px;font-size:15px;display:none;z-index:9}
+.sync{margin:10px 0 0;padding:8px 12px;border-radius:8px;background:var(--card);border:1px solid var(--line);font-size:14px;color:var(--mute)}
+.hwrow{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+button.spk{min-height:44px;min-width:44px;padding:0;border:0;background:none;color:var(--mute);display:inline-flex;align-items:center;justify-content:center;vertical-align:middle;border-radius:999px}
+button.spk:hover{color:var(--ink);background:var(--card)}
+.ex p button.spk{min-height:32px;min-width:32px;margin-inline-start:4px}
+.note button.spk{min-height:32px;min-width:32px}
+button.lw{font:inherit;color:inherit;background:none;border:0;padding:0;min-height:0;border-radius:2px;text-decoration:underline dotted var(--mute);text-underline-offset:4px;cursor:pointer}
+mark button.lw{text-decoration:none}
+button.lw[aria-expanded=true]{outline:2px solid var(--ink);outline-offset:1px}
+.peek{margin:14px 0 0;padding:16px 18px;border:1px solid var(--line);border-radius:14px;background:var(--card);max-width:44em;display:flex;flex-direction:column;gap:6px}
+.peek .hw{font-size:28px;margin:0}.peek .def,.peek .meta{margin:0}.peek button.link{align-self:flex-start}
+.wrap.narrow{max-width:680px}
+.panel{border:1px solid var(--line);border-radius:14px;padding:18px;margin-bottom:18px;display:flex;flex-direction:column;gap:6px}
+.panel h2{margin-bottom:6px}
+.panel label{font-size:15px;font-weight:600;margin-top:8px}
+.panel input[type=number]{font:16px Manrope,sans-serif;padding:10px 14px;min-height:46px;max-width:10em;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+.panel .note{margin:0}
+fieldset{border:0;padding:0;margin:12px 0 0}legend{font-size:15px;font-weight:600;padding:0;margin-bottom:6px}
+.opts-row{display:flex;flex-wrap:wrap;gap:8px}
+label.opt{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:8px 14px;border:1px solid var(--line);border-radius:10px;margin:0;font-weight:600;cursor:pointer}
+label.opt small{font-weight:400;color:var(--mute);font-size:13px}
+label.opt:has(input:checked){border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
+label.opt input{width:18px;height:18px;accent-color:var(--ink)}
 [hidden]{display:none!important}
-@media(max-width:600px){.figs{grid-template-columns:repeat(2,minmax(0,1fr))}.fig.due{grid-column:1/-1}table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:6em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:5.5em;margin-inline-start:-6em;white-space:normal;color:var(--mute);font:13px Manrope,sans-serif}.stack td:empty{display:none}.stack tr.det{display:block}.stack tr.det td{padding:12px}.stack tr.det td::before{display:none}}
+@media(max-width:600px){.figs{grid-template-columns:repeat(3,minmax(0,1fr))}.fig.due{grid-column:1/-1}table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:6em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:5.5em;margin-inline-start:-6em;white-space:normal;color:var(--mute);font:13px Manrope,sans-serif}.stack td:empty{display:none}.stack tr.det{display:block}.stack tr.det td{padding:12px}.stack tr.det td::before{display:none}}
 @media(prefers-reduced-motion:no-preference){.bar i{transition:width .3s}}
-</style><script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script></head><body>
+</style></head><body>
 <header class="band" style="padding-bottom:8px"><div class="wrap">
   <div class="top">
     <div><h1>每日英文單字本</h1><p class="sub" id="today"></p></div>
-    <nav class="appbit" hidden><a href="#today" id="nav-today">今日</a><a href="#words" id="nav-words">單字庫</a><button id="signout" class="link" hidden>登出</button></nav>
+    <nav class="appbit" hidden aria-label="主要頁面"><a href="#today" id="nav-today">今日</a><a href="#words" id="nav-words">單字庫</a><a href="#settings" id="nav-settings">設定</a></nav>
   </div>
+  <p class="sync" id="sync" role="status" hidden></p>
   <div class="figs appbit" id="figs" hidden></div>
 </div></header>
 
@@ -131,7 +157,7 @@ nav .link{padding:10px 8px}
 <section id="v-today">
   <div class="band" style="padding-top:20px"><div class="wrap">
     <div class="review" id="review" aria-live="polite"></div>
-    <p class="note">快捷鍵：空白鍵顯示釋義，H 顯示例句提示，1／2／3 分別為不記得、模糊、記得（看過例句時 3 也算模糊）。評分會決定下次複習日期（FSRS 演算法，按鈕上會顯示各選項的下次複習日）：不記得隔天再考，記得則間隔逐漸拉長；記憶穩定度達 21 天視為已掌握。</p>
+    <p class="note">快捷鍵：空白鍵顯示釋義，H 顯示例句提示，S 朗讀單字，1／2／3 分別為不記得、模糊、記得（看過例句時 3 也算模糊）。評分會決定下次複習日期（FSRS 演算法，按鈕上會顯示各選項的下次複習日）：不記得隔天再考，記得則間隔逐漸拉長；記憶穩定度達 21 天視為已掌握。</p>
   </div></div>
   <div class="band" style="padding-top:0" id="clinic-band" hidden><div class="wrap" id="clinic"></div></div>
   <div class="band" style="padding-top:0"><div class="wrap">
@@ -165,6 +191,32 @@ nav .link{padding:10px 8px}
     </div>
     <table class="stack"><thead><tr><th>單字</th><th>中文</th><th>狀態</th><th>下次複習</th><th style="text-align:right">忘記次數</th></tr></thead><tbody id="tb"></tbody></table>
     <p class="empty" id="tb-empty" hidden>沒有符合的單字。</p>
+  </div></div>
+</section>
+<section id="v-settings" hidden>
+  <div class="band" style="padding-top:20px"><div class="wrap narrow">
+    <form id="settings-form" class="panel">
+      <h2>學習設定</h2>
+      <label for="s-new">每天新字上限</label>
+      <input id="s-new" type="number" inputmode="numeric" min="0" max="30" step="1" required>
+      <p class="note">複習量偏高時，實際的新字會自動少於上限；今天已開始的字不會因為調低而移除。</p>
+      <label for="s-limit">複習量門檻</label>
+      <input id="s-limit" type="number" inputmode="numeric" min="5" max="500" step="1" required>
+      <p class="note">每天待複習的字超過門檻時，新字開始減少；達到門檻的兩倍時暫停新字。</p>
+      <fieldset><legend>目標記憶保留率</legend><div class="opts-row" id="s-ret"></div></fieldset>
+      <p class="note">每個字排到下次複習時，預期還記得的機率。調高會讓間隔變短、複習變多；調低則複習較少，但忘記的字也較多。變更後，所有字的下次複習日會依新目標重新計算。</p>
+      <div class="btns"><button type="submit" class="good">儲存設定</button></div>
+    </form>
+    <div class="panel">
+      <h2>排程參數</h2>
+      <p class="meta" id="s-weights"></p>
+    </div>
+    <div class="panel">
+      <h2>資料與帳號</h2>
+      <p class="meta" id="s-sync"></p>
+      <div class="btns"><button type="button" id="export">匯出我的學習資料（JSON）</button><button type="button" id="signout">登出</button></div>
+      <p class="note">匯出檔包含你的設定、每個字的學習狀態、完整的評分紀錄、自行加入的字與回饋。登出會清除這台裝置上的資料副本。</p>
+    </div>
   </div></div>
 </section>
 </main>
