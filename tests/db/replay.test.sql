@@ -92,6 +92,22 @@ begin
   exception when raise_exception then
     perform pg_temp.check(sqlerrm like 'quiz answer%', 'bad quiz rejected: ' || sqlerrm);
   end;
+  begin
+    perform private.save_clinic(jsonb_build_object('user_id', a, 'slug', 'leech', 'clinic', jsonb_build_object(
+      'diagnosis', 'x', 'contrast', '[]'::jsonb, 'examples', '[]'::jsonb,
+      'quiz', jsonb_build_array(jsonb_build_object('q', '____', 'answer', 'a')))));
+    raise exception 'quiz without options accepted';
+  exception when raise_exception then
+    perform pg_temp.check(sqlerrm like 'quiz answer%', 'quiz without options rejected: ' || sqlerrm);
+  end;
+  begin
+    perform private.save_clinic(jsonb_build_object('user_id', a, 'slug', 'leech', 'clinic', jsonb_build_object(
+      'diagnosis', 'x', 'examples', '[]'::jsonb,
+      'quiz', jsonb_build_array(jsonb_build_object('q', '____', 'options', jsonb_build_array('a'), 'answer', 'a')))));
+    raise exception 'clinic without contrast accepted';
+  exception when raise_exception then
+    perform pg_temp.check(sqlerrm like 'clinic needs%', 'clinic without contrast rejected: ' || sqlerrm);
+  end;
 
   perform private.save_clinic(jsonb_build_object('user_id', a, 'slug', 'leech', 'clinic', jsonb_build_object(
     'diagnosis', 'x', 'contrast', '[]'::jsonb, 'examples', '[]'::jsonb,

@@ -8,6 +8,7 @@
 | --- | --- | --- |
 | 網頁 | `index.html`、`js/*.js`、`sw.js`、`manifest.webmanifest`（GitHub Pages，無 build，可安裝的 PWA） | 登入、複習與評分、閱讀每日教材、單字庫、設定、離線使用 |
 | 資料庫 | Supabase Postgres，`supabase/migrations/` | 教材目錄、每人的評分紀錄與排程狀態、FSRS 計算、權限 |
+| 參數擬合 | Claude 每月排程「每月 FSRS 個人參數擬合」，指示在 `schedule/optimizer.md`，程式在 `scripts/fit_fsrs.py` | 每月 1 日用官方 optimizer 擬合個人參數（R36） |
 | 排程任務 | Claude 排程「每日英文單字學習（Supabase）」，指示在 `schedule/prompt.md` | 每天 06:51 選字、寫教材、補齊使用者加的字、製作頑固字特訓、通知 Jeffrey |
 
 ## 資料模型（D1：共享教材、個人進度）
@@ -111,9 +112,18 @@
 - 短文中的目標字與使用者有卡片的字都可以點選，下方顯示釋義、目前狀態與記得的機率（`my_cards.retrievability`）。比對在 `js/lemma.js`：每個字產生常見規則變化（-s、-es、-ed、-ing、-er、-est 與 y→ies、重複子音、字尾 e 等），片語只變化第一個字；不規則變化（took、went）不會比對到。
 - 朗讀使用瀏覽器的 `speechSynthesis`，優先選本機的 en-US 聲音（`js/speech.js`）。裝置沒有語音合成，或聲音清單載入後沒有英文聲音時，按鈕不顯示。字卡標題、例句、整篇短文都有朗讀按鈕，複習時可按 S。
 
+## 個人參數與校準（R36、R37）
+
+- **訓練資料**：`private.fsrs_training_data(min_reviews = 400)` 依使用者輸出每張卡的評分序列 `[評分, 距上次評分的天數]`。評分 1、2、3 對應 FSRS 的 Again、Hard、Good（本 app 沒有 Easy；看過提示的「記得」已存成 Hard）。有「本來就會」事件的卡片不納入，因為該事件直接設定長期記憶狀態，前後的評分不符合模型。訓練項目數 = 每張卡第一次之後的評分數。
+- **擬合**（`scripts/fit_fsrs.py`，套件版本固定在 `scripts/requirements-fsrs.txt`）：用 fsrs-rs 的 `compute_parameters`。是否換用由 5-fold（依卡片切分）交叉驗證決定：每一折以其他卡片擬合，再把擬合結果與目前參數放在同一批未參與擬合的評分上比較 log loss。只有擬合程序的平均 log loss 較低才採用；採用的參數以全部資料重新擬合。依卡片切分避免同一張卡後面的評分洩漏到訓練資料。
+- **寫入**：`private.set_user_weights(uid, w, meta)` 檢查 21 個參數都在 FSRS-6 的範圍內（同 ts-fsrs 的 `FSRS6ParameterBounds`），並要求 `meta.log_loss < meta.log_loss_baseline`；`w = null` 回到預設參數。寫入後 `user_settings` 的 trigger 會重播該使用者全部卡片。擬合紀錄存在 `user_settings.weights_meta`，設定頁顯示目前用哪一組參數。
+- **PL/pgSQL 實作的正確性**：`tests/fixtures/fsrs_vectors.json` 除了預設參數，也有一組非預設參數（含不同 decay）的 300 條序列，確認個人參數下的計算仍與 ts-fsrs 一致。
+- **校準**（`my_calibration()`）：把有預測值的評分（隔天以上的複習）依當時預測的可提取率分成 7 組，回傳每組次數、平均預測與實際記得的比例（評為模糊或記得）。預測值由重播寫回 `review_log`，所以永遠是以目前使用的參數計算。樣本少於 20 的組在頁面上以灰色標示。
+
 ## 測試
 
 - `npm test`：前端純邏輯（日期、佇列、單字庫篩選、HTML 跳脫、事件佇列與離線套用、詞形比對、service worker 快取清單）。
-- `npm run test:db`（`scripts/test-db.sh`）：建立暫時資料庫，依序套用 Supabase stub、v1 基準 schema、v1 測試資料與後續 migration，然後執行 `tests/db/*.test.sql`：FSRS 向量比對、遷移結果、重播與復原、RLS 隔離、排程函式、第二階段的新字攝取、自行加字、回饋與來源規範，以及第三階段的設定權限。需要 Postgres 與 superuser（`PGHOST`、`PGUSER` 等環境變數）。
-- GitHub Actions（`.github/workflows/test.yml`）在每個 PR 執行以上兩組測試。
+- `npm run test:db`（`scripts/test-db.sh`）：建立暫時資料庫，依序套用 Supabase stub、v1 基準 schema、v1 測試資料與後續 migration，然後執行 `tests/db/*.test.sql`：FSRS 向量比對、遷移結果、重播與復原、RLS 隔離、排程函式、第二階段的新字攝取、自行加字、回饋與來源規範，第三階段的設定權限，以及第四階段的訓練資料、個人參數寫入與校準。需要 Postgres 與 superuser（`PGHOST`、`PGUSER` 等環境變數）。
+- `python -m unittest discover tests/py`：以模擬的評分紀錄驗證擬合程式（需先安裝 `scripts/requirements-fsrs.txt`）。
+- GitHub Actions（`.github/workflows/test.yml`）在每個 PR 執行以上三組測試。
 - 瀏覽器流程（離線重新整理、恢復連線後同步、設定、匯出、短文點字、朗讀）以 Playwright 搭配模擬的 Supabase 手動驗證，尚未納入 CI。

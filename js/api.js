@@ -90,3 +90,6 @@ export async function exportData() {
   }
   return log;
 }
+
+// Calibration (R37): predicted recall probability bins against the share actually recalled.
+export const myCalibration = async () => must(await sb.rpc('my_calibration'));

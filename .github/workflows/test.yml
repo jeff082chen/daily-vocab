@@ -31,3 +31,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: bash scripts/test-db.sh
+
+  fit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r scripts/requirements-fsrs.txt
+      - run: python -m unittest discover tests/py
