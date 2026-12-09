@@ -3,13 +3,17 @@
 create temp table vec as select :'vectors'::jsonb as j;
 do $$
 declare
-  j jsonb := (select j from vec);
-  w float8[] := array(select jsonb_array_elements_text(j -> 'weights')::float8);
+  root jsonb := (select j from vec);
+  j jsonb;
+  w float8[];
   seq jsonb; step jsonb;
   s float8; d float8; r float8; st record;
   n integer := 0; i integer;
 begin
-  if w <> private.fsrs_default_weights() then raise exception 'default weights differ from ts-fsrs'; end if;
+  if array(select jsonb_array_elements_text(root -> 'weights')::float8) <> private.fsrs_default_weights() then
+    raise exception 'default weights differ from ts-fsrs'; end if;
+  for j in select root union all select root -> 'custom' loop
+  w := array(select jsonb_array_elements_text(j -> 'weights')::float8);
   for seq in select * from jsonb_array_elements(j -> 'sequences') loop
     s := null; d := null; i := 0;
     for step in select * from jsonb_array_elements(seq) loop
@@ -30,5 +34,6 @@ begin
     end loop;
     n := n + 1;
   end loop;
-  if n < 300 then raise exception 'only % sequences checked', n; end if;
+  end loop;
+  if n < 600 then raise exception 'only % sequences checked', n; end if;
 end $$;

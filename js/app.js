@@ -30,6 +30,7 @@ const state = {
   days: [],
   plan: null,            // today's intake plan (R10, R11)
   settings: null,
+  calibration: null,     // [{ lo, hi, n, predicted, actual }] (R37)
   requests: [],          // self-added words (R13-R17)
   feedback: new Map(),   // word id -> 'too_easy' | 'too_obscure' (R38)
   editingReq: null,      // request id being edited in the add-word form
@@ -344,11 +345,52 @@ function renderSettings() {
     $('#s-ret').innerHTML = RETENTIONS.map(([v, t, hint]) => `<label class="opt"><input type="radio" name="ret" value="${v}"
       ${Math.abs(v - ret) < 1e-9 ? 'checked' : ''}> ${t}${hint ? `<small>${hint}</small>` : ''}</label>`).join('');
   }
-  $('#s-weights').textContent = s.weights
-    ? `目前使用依你的評分紀錄擬合的個人參數（更新於 ${String(s.updated_at || '').slice(0, 10)}）。`
-    : '目前使用 FSRS-6 的預設參數。評分紀錄累積足夠後，會改用依你的紀錄擬合的個人參數。';
+  $('#s-weights').innerHTML = weightsText(s);
+  $('#s-calib').innerHTML = calibrationHtml(state.calibration);
   const n = state.outbox ? state.outbox.size : 0;
   $('#s-sync').textContent = n ? `這台裝置還有 ${n} 筆紀錄等待同步，同步完成前無法登出。` : '這台裝置的紀錄都已同步。';
+}
+
+const FIT_MIN = 400;   // reviews before the monthly optimizer fits personal parameters (private.fsrs_training_data)
+const pct = (x, digits = 0) => `${(x * 100).toFixed(digits)}%`;
+
+// Which FSRS parameters are in use, and how the personal ones were fitted (R36).
+function weightsText(s) {
+  const m = s.weights_meta || {};
+  if (s.weights) {
+    const gain = m.log_loss_baseline ? 1 - m.log_loss / m.log_loss_baseline : null;
+    return `目前使用<b>依你的評分紀錄擬合的個人參數</b>，${m.fitted_at ? `擬合於 ${esc(String(m.fitted_at).slice(0, 10))}，` : ''}`
+      + `使用 ${esc(m.reviews)} 筆評分。${gain != null ? `在沒有參與擬合的評分上，預測誤差（log loss）比原本的參數低 ${pct(gain, 1)}。` : ''}`;
+  }
+  const n = (state.calibration || []).reduce((a, b) => a + Number(b.n), 0);
+  return `目前使用 <b>FSRS-6 的預設參數</b>。每月 1 日的排程會在評分紀錄達 ${FIT_MIN} 筆後，用官方 optimizer 擬合你的個人參數；`
+    + `只有在預測得比目前更準時才會換用。${state.calibration ? `你目前約有 ${n} 筆可用的評分。` : ''}`
+    + (m.fitted_at && m.reason ? `（${esc(m.reason)}）` : '');
+}
+
+// Calibration table (R37): does "80% likely to remember" really mean 80%?
+function calibrationHtml(rows) {
+  if (!rows) return `<p class="meta">${online() ? '讀取中…' : '需要連線才能計算。'}</p>`;
+  const used = rows.filter((r) => Number(r.n) > 0);
+  if (!used.length) return '<p class="meta">還沒有足夠的複習紀錄。至少要隔天複習過的字才會出現在這裡。</p>';
+  const total = used.reduce((a, r) => a + Number(r.n), 0);
+  const avg = (k) => used.reduce((a, r) => a + Number(r.n) * r[k], 0) / total;
+  return `<table class="calib"><thead><tr><th>預測記得的機率</th><th class="n">次數</th><th class="n">預測平均</th><th class="n">實際記得</th><th class="n">差距</th></tr></thead><tbody>
+  ${used.map((r) => {
+    const few = Number(r.n) < 20;
+    const diff = r.actual - r.predicted;
+    return `<tr class="${few ? 'few' : ''}"><td>${pct(r.lo)}–${pct(r.hi)}</td><td class="n">${r.n}</td><td class="n">${pct(r.predicted)}</td>
+      <td class="n">${pct(r.actual)}</td><td class="n">${diff >= 0 ? '+' : '−'}${pct(Math.abs(diff))}</td></tr>`;
+  }).join('')}
+  <tr class="sum"><td>全部</td><td class="n">${total}</td><td class="n">${pct(avg('predicted'))}</td><td class="n">${pct(avg('actual'))}</td><td></td></tr>
+  </tbody></table>
+  <p class="note">「實際記得」是評為模糊或記得的比例。差距為正代表你記得的比預測好，負的代表比預測差。灰色的組樣本少於 20 次，差距主要是隨機波動，不宜解讀。預測以目前使用的參數重新計算。</p>`;
+}
+
+async function loadCalibration() {
+  if (!state.session || !online()) return;
+  try { state.calibration = await api.myCalibration(); } catch (e) { /* keep the old one */ }
+  if (location.hash === '#settings') renderSettings();
 }
 
 // The add-word form doubles as the editor for an open request.
@@ -401,7 +443,7 @@ function route() {
     $('#v-' + x).hidden = v !== x;
     $('#nav-' + x).setAttribute('aria-current', v === x ? 'page' : 'false');
   }
-  if (v === 'settings') renderSettings();
+  if (v === 'settings') { renderSettings(); loadCalibration(); }
 }
 
 function render() {
@@ -616,6 +658,7 @@ async function load() {
     state.savedAt = new Date().toISOString();
     state.lastLoad = Date.now();
     store.set(snapKey(state.uid), { ...data, savedAt: state.savedAt });
+    if (location.hash === '#settings') loadCalibration();
   } catch (e) {
     if (state.loaded) { state.offline = true; ensureQueue(); }
     else state.status = online() ? '讀取單字庫失敗：' + (e && e.message ? e.message : '') : '目前離線，這台裝置上也還沒有存過單字本。';

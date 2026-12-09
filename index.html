@@ -130,6 +130,9 @@ label.opt{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding
 label.opt small{font-weight:400;color:var(--mute);font-size:13px}
 label.opt:has(input:checked){border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
 label.opt input{width:18px;height:18px;accent-color:var(--ink)}
+table.calib{font-size:15px;margin-top:8px}table.calib td,table.calib th{padding:8px 6px}
+table.calib th.n,table.calib td.n{text-align:right;white-space:nowrap}
+table.calib tr.few td{color:var(--mute)}table.calib tr.sum td{font-weight:700}
 [hidden]{display:none!important}
 @media(max-width:600px){.figs{grid-template-columns:repeat(3,minmax(0,1fr))}.fig.due{grid-column:1/-1}table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:6em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:5.5em;margin-inline-start:-6em;white-space:normal;color:var(--mute);font:13px Manrope,sans-serif}.stack td:empty{display:none}.stack tr.det{display:block}.stack tr.det td{padding:12px}.stack tr.det td::before{display:none}}
 @media(prefers-reduced-motion:no-preference){.bar i{transition:width .3s}}
@@ -210,6 +213,9 @@ label.opt input{width:18px;height:18px;accent-color:var(--ink)}
     <div class="panel">
       <h2>排程參數</h2>
       <p class="meta" id="s-weights"></p>
+      <h3>預測準不準（校準）</h3>
+      <p class="note">把每次複習依當時預測「記得的機率」分組，對照實際記得的比例。兩者越接近，排程越可靠。</p>
+      <div id="s-calib"></div>
     </div>
     <div class="panel">
       <h2>資料與帳號</h2>

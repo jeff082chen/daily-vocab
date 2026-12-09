@@ -30,6 +30,37 @@ begin
   exception when raise_exception then
     perform pg_temp.check(sqlerrm like '%every example needs%', sqlerrm);
   end;
+  -- Missing fields are rejected, not skipped (a missing key used to slip through "null <> 'array'").
+  begin
+    perform private.publish_day(p - 'words', true);
+    raise exception 'payload without words accepted';
+  exception when raise_exception then
+    perform pg_temp.check(sqlerrm like 'words must be%', sqlerrm);
+  end;
+  begin
+    perform private.publish_day(jsonb_set(p, '{words,0}', (p -> 'words' -> 0) - 'examples'), true);
+    raise exception 'word without examples accepted';
+  exception when raise_exception then
+    perform pg_temp.check(sqlerrm like '%examples must be%', sqlerrm);
+  end;
+  begin
+    perform private.publish_day(jsonb_set(p, '{words,0}', (p -> 'words' -> 0) - 'collocations'), true);
+    raise exception 'word without collocations accepted';
+  exception when raise_exception then
+    perform pg_temp.check(sqlerrm like '%collocations must be%', sqlerrm);
+  end;
+  begin
+    perform private.publish_day(jsonb_set(p, '{words,0,collocations}', '["a", 1]'), true);
+    raise exception 'non-string collocation accepted';
+  exception when raise_exception then
+    perform pg_temp.check(sqlerrm like '%collocations must be%', sqlerrm);
+  end;
+  begin
+    perform private.publish_day(jsonb_set(p, '{words,0,examples}', '[{"en": "the **one**"}]'), true);
+    raise exception 'example without zh accepted';
+  exception when raise_exception then
+    perform pg_temp.check(sqlerrm like '%every example needs%', sqlerrm);
+  end;
   begin
     perform private.publish_day(jsonb_set(p, '{words,1,source,url}', '"http://insecure.example.com"'));
     raise exception 'http url accepted';
