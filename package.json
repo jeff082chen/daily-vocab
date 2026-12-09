@@ -1,0 +1,13 @@
+{
+  "name": "daily-vocab",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test \"tests/js/*.test.js\"",
+    "test:db": "bash scripts/test-db.sh",
+    "vectors": "node scripts/gen-fsrs-vectors.mjs > tests/fixtures/fsrs_vectors.json"
+  },
+  "devDependencies": {
+    "ts-fsrs": "6.0.1"
+  }
+}
