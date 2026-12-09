@@ -6,9 +6,9 @@
 
 | 元件 | 位置 | 職責 |
 | --- | --- | --- |
-| 網頁 | `index.html`、`js/*.js`（GitHub Pages，無 build） | 登入、複習與評分、閱讀每日教材、單字庫 |
+| 網頁 | `index.html`、`js/*.js`、`sw.js`、`manifest.webmanifest`（GitHub Pages，無 build，可安裝的 PWA） | 登入、複習與評分、閱讀每日教材、單字庫、設定、離線使用 |
 | 資料庫 | Supabase Postgres，`supabase/migrations/` | 教材目錄、每人的評分紀錄與排程狀態、FSRS 計算、權限 |
-| 排程任務 | Claude 排程「每日英文單字學習（Supabase）」，指示在 `schedule/prompt.md` | 每天 06:51 選字、寫教材、週日製作頑固字特訓、通知 Jeffrey |
+| 排程任務 | Claude 排程「每日英文單字學習（Supabase）」，指示在 `schedule/prompt.md` | 每天 06:51 選字、寫教材、補齊使用者加的字、製作頑固字特訓、通知 Jeffrey |
 
 ## 資料模型（D1：共享教材、個人進度）
 
@@ -59,6 +59,8 @@
 - `word_feedback` 可直接新增、刪除自己的回饋（R38）。
 - `record_event(p_id, p_word, p_kind, p_grade, p_hinted, p_at)`：新增一筆事件並回傳更新後的卡片。拒絕超過現在 5 分鐘以上的時間。
 - `undo_event(p_id)`：刪除自己的一筆事件並回傳更新後的卡片。
+- `user_settings` 只能讀取；寫入一律透過 `save_settings(p_retention, p_daily_new_max, p_review_limit)`（null 表示不變）。保留率限定 0.80–0.95；FSRS 參數只由第四階段的 optimizer 寫入，使用者無法直接修改。
+- 匯出（R31）：頁面把已載入的資料加上分頁讀取的 `review_log`（每頁 1000 筆，API 的單次上限）組成一個 JSON 檔下載。
 
 ## 新字攝取（R10、R11）
 
@@ -68,7 +70,7 @@
 - load ≤ 門檻時給滿上限；介於門檻與兩倍門檻之間時線性遞減（`floor(cap × (2 − load/limit))`）；達兩倍門檻時暫停。
 - 再加上當天手動多學的數量；當天跳過則為 0，並移除今天尚未動過的新卡片。
 
-每次載入頁面都會重新計算並只增不減，所以早上積壓較多時新字較少，複習完後再打開頁面會補上。預設上限 5、門檻 30，皆可在 `user_settings` 調整。
+每次載入頁面都會重新計算並只增不減，所以早上積壓較多時新字較少，複習完後再打開頁面會補上。預設上限 5、門檻 30，使用者可在設定頁調整。
 
 ## 自行加字（R13–R17）
 
@@ -95,8 +97,23 @@
 
 註冊採邀請制：在 Supabase 後台關閉公開註冊，由 Jeffrey 以「Invite user」寄出邀請。網頁只有登入。另需在後台開啟 leaked password protection。這兩項是後台設定，不在 migration 裡。
 
+## 離線與同步（N2）
+
+- **App shell**：`sw.js` 在安裝時快取頁面、所有 `js/` 模組、圖示與固定版本的 supabase-js。自己網域的檔案採 network-first（三秒內沒回應就用快取），所以部署後一連線就會拿到新版；CDN 與字型採 cache-first。Supabase API 不經過 service worker。新增 `js/` 檔案時要同步加進 `sw.js` 的 `SHELL`，`tests/js/sw.test.js` 會檢查。
+- **資料副本**：每次成功載入後，把整份資料存在 IndexedDB（`js/store.js`，鍵為 `snap:<user id>`）。下次開啟時先顯示副本再向伺服器更新；讀取失敗時繼續使用副本，頁首會標示「離線中」與副本的時間。
+- **事件佇列**（`js/outbox.js`）：評分、本來就會、封存等事件先寫入 IndexedDB 的佇列（`outbox:<user id>`），畫面立即依事件更新（`applyEvent`，下次複習日取自伺服器先算好的 `preview`），再依序送出 `record_event`。網路或登入問題時保留並稍後重送；伺服器明確拒絕（有 SQLSTATE 的錯誤，連線類除外）則略過並提示。事件 id 在用戶端產生、伺服器 `on conflict do nothing`，重送不會重複計算；伺服器依 `reviewed_at` 重播，多裝置的事件交錯時結果與時間順序一致。
+- **復原**：事件還在佇列時直接移除；已同步的事件要連線才能用 `undo_event` 刪除。
+- **登入狀態**：離線且 access token 過期時，supabase-js 回報沒有 session；若這台裝置有上次使用者的副本，就以離線模式開啟並繼續記錄，恢復連線後重新取得 session 再同步。佇列還有資料時不能登出；登出會刪除這台裝置的副本與佇列。
+- 需要伺服器運算的操作（加字、回饋、調整新字數量、設定、匯出）在離線時會提示需要連線。
+
+## 閱讀與朗讀（R39、R40）
+
+- 短文中的目標字與使用者有卡片的字都可以點選，下方顯示釋義、目前狀態與記得的機率（`my_cards.retrievability`）。比對在 `js/lemma.js`：每個字產生常見規則變化（-s、-es、-ed、-ing、-er、-est 與 y→ies、重複子音、字尾 e 等），片語只變化第一個字；不規則變化（took、went）不會比對到。
+- 朗讀使用瀏覽器的 `speechSynthesis`，優先選本機的 en-US 聲音（`js/speech.js`）。裝置沒有語音合成，或聲音清單載入後沒有英文聲音時，按鈕不顯示。字卡標題、例句、整篇短文都有朗讀按鈕，複習時可按 S。
+
 ## 測試
 
-- `npm test`：前端純邏輯（日期、佇列、單字庫篩選、HTML 跳脫）。
-- `npm run test:db`（`scripts/test-db.sh`）：建立暫時資料庫，依序套用 Supabase stub、v1 基準 schema、v1 測試資料與後續 migration，然後執行 `tests/db/*.test.sql`：FSRS 向量比對、遷移結果、重播與復原、RLS 隔離、排程函式、第二階段的新字攝取、自行加字、回饋與來源規範。需要 Postgres 與 superuser（`PGHOST`、`PGUSER` 等環境變數）。
+- `npm test`：前端純邏輯（日期、佇列、單字庫篩選、HTML 跳脫、事件佇列與離線套用、詞形比對、service worker 快取清單）。
+- `npm run test:db`（`scripts/test-db.sh`）：建立暫時資料庫，依序套用 Supabase stub、v1 基準 schema、v1 測試資料與後續 migration，然後執行 `tests/db/*.test.sql`：FSRS 向量比對、遷移結果、重播與復原、RLS 隔離、排程函式、第二階段的新字攝取、自行加字、回饋與來源規範，以及第三階段的設定權限。需要 Postgres 與 superuser（`PGHOST`、`PGUSER` 等環境變數）。
 - GitHub Actions（`.github/workflows/test.yml`）在每個 PR 執行以上兩組測試。
+- 瀏覽器流程（離線重新整理、恢復連線後同步、設定、匯出、短文點字、朗讀）以 Playwright 搭配模擬的 Supabase 手動驗證，尚未納入 CI。
