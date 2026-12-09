@@ -48,7 +48,7 @@ nav a[aria-current=page]{background:var(--ink);color:var(--bg);border-color:var(
 .meta{color:var(--mute);font-size:14px}
 .btns{display:flex;flex-wrap:wrap;gap:10px;margin-top:auto;padding-top:8px}
 button{font:600 16px/1.2 Manrope,"Noto Sans TC",sans-serif;min-height:46px;padding:10px 18px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
-button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid var(--hi);outline-offset:2px}
+button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,summary:focus-visible{outline:3px solid var(--hi);outline-offset:2px}
 button small{display:block;font-weight:400;font-size:13px;color:var(--mute);margin-top:2px}
 button.again{border-color:var(--bad);color:var(--bad)}button.good{background:var(--ink);color:var(--bg);border-color:var(--ink)}button.good small{color:inherit;opacity:.75}
 button.main{background:var(--ink);color:var(--bg);border-color:var(--ink);flex:1}
@@ -83,6 +83,14 @@ tr.det td{background:var(--card)}
 .pill{display:inline-block;font-size:13px;padding:2px 10px;border-radius:999px;border:1px solid var(--line);white-space:nowrap}
 .pill.k{color:var(--ok);border-color:var(--ok)}.pill.f{color:var(--bad);border-color:var(--bad)}
 .note{color:var(--mute);font-size:14px;margin:10px 0 0}
+h3{font:600 17px/1.3 Manrope,"Noto Sans TC",sans-serif;margin:22px 0 6px}
+.acts{display:flex;flex-wrap:wrap;gap:4px 16px;align-items:center}
+button.link.on{color:var(--ink);font-weight:700}
+.btns.tight{margin:8px 0 18px;padding:0}.btns.tight button{flex:0 1 auto}
+.addw{border:1px solid var(--line);border-radius:14px;padding:18px;margin-bottom:22px;background:var(--card)}
+.addw .tools{margin:0}.addw details{display:flex;flex-direction:column}
+.addw label{display:block;font-size:14px;color:var(--mute);margin-top:8px}
+.addw textarea,.addw details input{width:100%;font:16px Manrope,"Noto Sans TC",sans-serif;padding:10px 14px;min-height:46px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
 .empty{color:var(--mute);padding:28px 0}
 .grid.one{grid-template-columns:minmax(0,1fr)}
 .clin{display:flex;flex-direction:column;gap:10px;margin-top:6px}
@@ -130,20 +138,30 @@ nav .link{padding:10px 8px}
     <h2 id="day-title">今日新字</h2>
     <div class="days" id="days"></div>
     <div class="grid" id="newwords"></div>
+    <div id="intake"></div>
   </div></div>
   <div class="band" style="padding-top:0"><div class="wrap" id="passage-box"></div></div>
 </section>
 
 <section id="v-words" hidden>
   <div class="band" style="padding-top:20px"><div class="wrap">
+    <form id="add-word" class="addw">
+      <h2>加入生字</h2>
+      <div class="tools">
+        <input id="aw-input" type="text" placeholder="英文單字或片語，例如 take stock" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="80" aria-label="英文單字或片語">
+        <button type="submit" id="aw-submit" class="good">加入</button>
+        <button type="button" id="aw-cancel" class="link" hidden>取消修改</button>
+      </div>
+      <details id="aw-more"><summary>附上遇到的句子、來源或備註（選填）</summary>
+        <label for="aw-sentence">遇到的句子（會當作第一個例句）</label><textarea id="aw-sentence" rows="2" maxlength="1000"></textarea>
+        <label for="aw-url">來源網址</label><input id="aw-url" type="url" inputmode="url" placeholder="https://">
+        <label for="aw-note">備註</label><input id="aw-note" type="text" maxlength="500">
+      </details>
+      <p class="note">已有教材的字會立刻加入；新字由隔天早上的排程補齊教材，之後依複習量排入學習。</p>
+    </form>
     <div class="tools">
       <input id="q" type="search" placeholder="搜尋單字或中文釋義" autocomplete="off">
-      <div class="chips" id="chips">
-        <button data-f="all" aria-pressed="true">全部</button>
-        <button data-f="learning" aria-pressed="false">學習中</button>
-        <button data-f="weak" aria-pressed="false">常忘記</button>
-        <button data-f="known" aria-pressed="false">已掌握</button>
-      </div>
+      <div class="chips" id="chips"></div>
     </div>
     <table class="stack"><thead><tr><th>單字</th><th>中文</th><th>狀態</th><th>下次複習</th><th style="text-align:right">忘記次數</th></tr></thead><tbody id="tb"></tbody></table>
     <p class="empty" id="tb-empty" hidden>沒有符合的單字。</p>

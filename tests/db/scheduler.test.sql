@@ -20,6 +20,7 @@ declare
 begin
   r := private.publish_day(p, true);
   perform pg_temp.check(r ->> 'valid' = 'true', 'dry run validates');
+  perform pg_temp.check(r -> 'unlisted_domains' = '["example.com"]', 'dry run reports unlisted source domains: ' || r::text);
   perform pg_temp.check(not exists (select 1 from public.words where slug = 'one'), 'dry run writes nothing');
   perform pg_temp.check(not (private.scheduler_context() ->> 'today_published')::boolean, 'not yet published');
 

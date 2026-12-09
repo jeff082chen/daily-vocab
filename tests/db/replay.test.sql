@@ -144,13 +144,13 @@ begin
   perform set_config('request.jwt.claim.sub', b::text, true);
   insert into public.words (slug, owner, origin, word, zh, added) values ('mine', b, 'user', 'mine', '我的', pg_temp.today());
   insert into public.words (slug, word, zh, added) values ('mine', 'mine', '共享', pg_temp.today() - 1);
-  select count(*) into n from public.start_todays_words();
+  perform public.start_todays_words(); n := (select count(*) from public.user_cards where user_id = b and introduced_on = pg_temp.today());
   perform pg_temp.check(n = 5, format('started %s, expected 5', n));
   perform pg_temp.check(exists (select 1 from public.user_cards c join public.words w on w.id = c.word_id
                                  where c.user_id = b and w.owner = b and c.introduced_on = pg_temp.today()), 'personal word first');
   perform pg_temp.check(not exists (select 1 from public.user_cards c join public.words w on w.id = c.word_id
                                      where c.user_id = b and w.owner is null and w.slug = 'mine'), 'shared duplicate skipped');
-  select count(*) into n from public.start_todays_words();
+  perform public.start_todays_words(); n := (select count(*) from public.user_cards where user_id = b and introduced_on = pg_temp.today());
   perform pg_temp.check(n = 5 and (select count(*) from public.user_cards where user_id = b and introduced_on = pg_temp.today()) = 5,
                         'second call adds nothing');
 end $$;
