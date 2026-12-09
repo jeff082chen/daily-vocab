@@ -3,6 +3,7 @@
 import { $, esc, marked, safeUrl, uuid } from './util.js';
 import { taipeiToday, diffDays, relDay } from './date.js';
 import { buildQueue, figures as countFigures, isKnown } from './queue.js';
+import { FILTERS, bankRows, intakeText } from './bank.js';
 import * as api from './api.js';
 
 const state = {
@@ -13,6 +14,10 @@ const state = {
   words: new Map(),      // word id -> word (shared catalogue + own words)
   cards: new Map(),      // word id -> the member's card
   days: [],
+  plan: null,            // today's intake plan (R10, R11)
+  requests: [],          // self-added words (R13-R17)
+  feedback: new Map(),   // word id -> 'too_easy' | 'too_obscure' (R38)
+  editingReq: null,      // request id being edited in the add-word form
   queue: null,
   qi: 0,
   revealed: false,
@@ -107,9 +112,17 @@ function wordCard(w) {
   const col = Array.isArray(w.collocations) && w.collocations.length
     ? `<p class="col">常見搭配：${w.collocations.map(esc).join('；')}</p>` : '';
   const src = safeUrl(w.source && w.source.url);
-  const actions = !c ? '' : isKnown(c) && c.manual_known
-    ? `<button class="link" data-relearn="${esc(w.id)}">移回學習中</button>`
-    : isKnown(c) ? '' : `<button data-known="${esc(w.id)}">這個字我本來就會</button>`;
+  const id = esc(w.id);
+  const main = !c || c.archived ? '' : isKnown(c) && c.manual_known
+    ? `<button class="link" data-relearn="${id}">移回學習中</button>`
+    : isKnown(c) ? '' : `<button data-known="${id}">這個字我本來就會</button>`;
+  const arch = !c ? '' : c.archived
+    ? `<button class="link" data-unarchive="${id}">取消封存</button>`
+    : `<button class="link" data-archive="${id}">封存（移出學習）</button>`;
+  const fb = state.feedback.get(w.id);
+  const fbBtn = (kind, text) => `<button class="link${fb === kind ? ' on' : ''}" data-fb="${kind}" data-wid="${id}"
+    aria-pressed="${fb === kind}">${text}</button>`;
+  const actions = `<div class="acts">${main}${arch}${w.owner ? '' : fbBtn('too_easy', '太簡單') + fbBtn('too_obscure', '太冷僻')}</div>`;
   return `<article class="card${c && isKnown(c) ? ' known' : ''}">
   <div><p class="hw">${label(w)}</p><span class="ipa">${esc(w.ipa)} ${esc(w.pos)}</span></div>
   <div class="zh">${esc(w.zh)}</div><p class="def">${esc(w.en_def)}</p>
@@ -152,10 +165,13 @@ function renderClinic() {
   band.hidden = !waiting.length && !recent.length;
   if (band.hidden) return;
   $('#clinic').innerHTML = `<h2>頑固字特訓</h2>
-  ${waiting.length ? `<p class="note" style="margin:0 0 14px">等待特訓：${waiting.map((c) => label(wordOf(c.word_id) || {})).join('、')}。這些字已暫停複習，排程會為它們製作專門教材，之後重新開始複習。</p>` : ''}
+  ${waiting.length ? `<p class="note" style="margin:0 0 14px">等待特訓：${waiting.map((c) => label(wordOf(c.word_id) || {})).join('、')}。這些字已暫停複習，隔天早上的排程會為它們製作專門教材，之後重新開始複習。</p>` : ''}
+  ${waiting.filter((c) => c.clinic_count >= 3).map((c) => `<p class="note">${label(wordOf(c.word_id) || {})} 已經特訓 ${c.clinic_count} 次仍記不住。如果只需要讀得懂、不必主動使用，可以封存它。</p>
+    <div class="btns tight"><button data-archive="${esc(c.word_id)}">封存 ${label(wordOf(c.word_id) || {})}</button></div>`).join('')}
   ${recent.length ? `<div class="grid one">${recent.map((c) => {
     const w = wordOf(c.word_id);
-    return w ? `<article class="card"><div><p class="hw">${label(w)}</p><span class="ipa">${esc(w.ipa)} ${esc(w.pos)}</span></div><div class="zh">${esc(w.zh)}</div>${clinicHtml(w, c)}<p class="meta">特訓日期 ${esc(c.clinic.date)}，下次複習：${rel(c.due)}</p></article>` : '';
+    return w ? `<article class="card"><div><p class="hw">${label(w)}</p><span class="ipa">${esc(w.ipa)} ${esc(w.pos)}</span></div><div class="zh">${esc(w.zh)}</div>${clinicHtml(w, c)}<p class="meta">特訓日期 ${esc(c.clinic.date)}，下次複習：${rel(c.due)}</p>${c.clinic_count >= 3
+      ? `<p class="note">這個字已經特訓 ${c.clinic_count} 次。如果只需要讀得懂、不必主動使用，可以封存它。</p><button data-archive="${esc(w.id)}">封存這個字</button>` : ''}</article>` : '';
   }).join('')}</div>` : ''}`;
 }
 
@@ -166,9 +182,11 @@ function renderDay() {
     $('#day-title').textContent = '今日新字';
     $('#newwords').innerHTML = `<p class="empty">${state.loaded ? '還沒有任何課程。排程每天早上 6:51 會在這裡加入 5 個新字。' : esc(state.status)}</p>`;
     $('#passage-box').innerHTML = '';
+    renderIntake(null);
     return;
   }
   $('#day-title').textContent = d.date === state.today ? '今日新字' : `${d.date} 的新字`;
+  renderIntake(d);
   $('#newwords').innerHTML = (d.new_words || []).map((id) => wordCard(wordOf(id))).join('');
   const hk = d.hook || {}, u = safeUrl(hk.url);
   const weak = (d.weak || []).map((id) => wordOf(id)).filter(Boolean);
@@ -179,6 +197,24 @@ function renderDay() {
   ${weak.length ? `<p class="note">短文中也重複使用了較常忘記的舊字：${weak.map(label).join('、')}</p>` : ''}` : '';
 }
 
+// What the member started today, and the controls to learn more or skip (R10, R11).
+function renderIntake(d) {
+  const box = $('#intake');
+  const p = state.plan;
+  if (!p || (d && d.date !== state.today)) { box.innerHTML = ''; return; }
+  const lesson = new Set(d ? d.new_words : []);
+  const extra = [...state.cards.values()]
+    .filter((c) => c.introduced_on === state.today && !lesson.has(c.word_id))
+    .map((c) => wordOf(c.word_id)).filter(Boolean);
+  box.innerHTML = `<p class="note intake">${esc(intakeText(p))}</p>
+  <div class="btns tight">
+    ${p.skipped ? '<button data-intake="resume">恢復今天的新字</button>'
+      : `<button data-intake="more">多學 3 個</button><button data-intake="skip">今天跳過新字</button>`}
+  </div>
+  ${extra.length ? `<h3>今天另外開始學的字</h3><p class="note">${d ? '上方是今天的共用教材；' : ''}這些是依你的待學佇列排入的字（你自己加的字或較早的字）。</p>
+    <div class="grid">${extra.map(wordCard).join('')}</div>` : ''}`;
+}
+
 function pill(c) {
   if (c.archived) return '<span class="pill">已封存</span>';
   if (c.suspended) return '<span class="pill f">頑固字</span>';
@@ -187,16 +223,73 @@ function pill(c) {
   return '<span class="pill">學習中</span>';
 }
 
+function requestStatus(r) {
+  if (r.status === 'needs_confirmation') {
+    return `<span class="pill f">需要確認</span>${r.suggestion ? `<p class="meta">${esc(r.suggestion)}</p>` : ''}`;
+  }
+  return '<span class="pill">等待排程補教材</span><p class="meta">下一次排程（每天 06:51）會補齊教材。</p>';
+}
+
 function renderBank() {
-  const q = state.query.trim().toLowerCase();
-  const rows = [...state.cards.values()].map((c) => ({ c, w: wordOf(c.word_id) })).filter((x) => x.w)
-    .filter(({ c }) => state.filter === 'all' || (state.filter === 'known' ? isKnown(c)
-      : state.filter === 'weak' ? (c.lapses || 0) >= 2 : !isKnown(c)))
-    .filter(({ w }) => !q || (w.word || '').toLowerCase().includes(q) || (w.zh || '').includes(q))
-    .sort((a, b) => (a.w.word || a.w.slug).localeCompare(b.w.word || b.w.slug));
+  $('#chips').innerHTML = Object.entries(FILTERS).map(([k, v]) =>
+    `<button data-f="${k}" aria-pressed="${state.filter === k}">${v}</button>`).join('');
+  const rows = bankRows({ words: state.words, cards: state.cards, requests: state.requests }, state.filter, state.query);
   $('#tb-empty').hidden = rows.length > 0;
-  $('#tb').innerHTML = rows.map(({ c, w }) => `<tr class="row" data-open="${esc(w.id)}" tabindex="0"><td class="w">${label(w)}</td><td>${esc(w.zh)}</td><td>${pill(c)}</td><td class="d">${c.suspended || c.archived ? '—' : rel(c.due)}</td><td class="n">${+c.lapses || 0}</td></tr>`
-    + (state.openId === w.id ? `<tr class="det"><td colspan="5">${wordCard(w)}</td></tr>` : '')).join('');
+  $('#tb').innerHTML = rows.map((r) => {
+    if (r.type === 'request') {
+      const q = r.request;
+      return `<tr><td class="w">${esc(q.input)}</td><td>${esc(q.note || q.sentence || '')}</td><td colspan="2">${requestStatus(q)}</td>
+        <td class="n"><button class="link" data-req-edit="${esc(q.id)}">修改</button> <button class="link" data-req-del="${esc(q.id)}">刪除</button></td></tr>`;
+    }
+    const w = r.word, c = r.card;
+    const row = c
+      ? `<td>${pill(c)}</td><td class="d">${c.suspended || c.archived ? '—' : rel(c.due)}</td><td class="n">${+c.lapses || 0}</td>`
+      : `<td><span class="pill">待學</span></td><td class="d">—</td><td class="n">—</td>`;
+    return `<tr class="row" data-open="${esc(w.id)}" tabindex="0"><td class="w">${label(w)}</td><td>${esc(w.zh)}</td>${row}</tr>`
+      + (state.openId === w.id ? `<tr class="det"><td colspan="5">${wordCard(w)}</td></tr>` : '');
+  }).join('');
+}
+
+// The add-word form doubles as the editor for an open request.
+function fillAddForm(r) {
+  state.editingReq = r ? r.id : null;
+  $('#aw-input').value = r ? r.input : '';
+  $('#aw-sentence').value = r ? r.sentence || '' : '';
+  $('#aw-url').value = r ? r.url || '' : '';
+  $('#aw-note').value = r ? r.note || '' : '';
+  $('#aw-more').open = !!(r && (r.sentence || r.url || r.note));
+  $('#aw-submit').textContent = r ? '儲存修改' : '加入';
+  $('#aw-cancel').hidden = !r;
+  if (r) $('#aw-input').focus();
+}
+
+async function submitAddForm() {
+  const f = { input: $('#aw-input').value.trim(), sentence: $('#aw-sentence').value.trim(),
+    url: $('#aw-url').value.trim(), note: $('#aw-note').value.trim() };
+  if (!f.input) { toast('請輸入英文單字或片語'); return; }
+  if (f.url && !/^https?:\/\//.test(f.url)) { toast('網址要以 http:// 或 https:// 開頭'); return; }
+  if (state.busy) return;
+  state.busy = true;
+  try {
+    if (state.editingReq) {
+      const r = await api.updateRequest(state.editingReq, f);
+      state.requests = state.requests.map((x) => (x.id === r.id ? r : x));
+      toast('已修改，下一次排程會重新處理');
+    } else {
+      const r = await api.addWord(f);
+      state.requests = [r, ...state.requests];
+      if (r.status === 'done') {
+        const c = state.cards.get(r.word_id);
+        toast(c ? `${f.input} 已經在你的單字本裡` : `${f.input} 已有教材，會優先排入學習`);
+      } else toast(`已加入 ${f.input}，排程會補齊教材`);
+    }
+    fillAddForm(null);
+  } catch (e) {
+    toast('儲存失敗：' + (e && e.message ? e.message : ''));
+  } finally {
+    state.busy = false;
+  }
+  renderBank();
 }
 
 function route() {
@@ -269,6 +362,38 @@ async function undo() {
   render();
 }
 
+async function feedback(wordId, kind) {
+  const next = state.feedback.get(wordId) === kind ? null : kind;
+  try {
+    await api.setFeedback(wordId, next);
+    if (next) state.feedback.set(wordId, next); else state.feedback.delete(wordId);
+    toast(next ? '已記錄回饋，排程選字時會參考' : '已撤回回饋');
+  } catch (e) { toast('回饋儲存失敗'); }
+  render();
+}
+
+async function intake(action) {
+  if (state.busy) return;
+  state.busy = true;
+  try {
+    const p = state.plan || { extra: 0 };
+    state.plan = action === 'more' ? await api.setIntake({ extra: (p.extra || 0) + 3 })
+      : await api.setIntake({ skip: action === 'skip' });
+  } catch (e) { toast('更新失敗'); }
+  state.busy = false;
+  await load();
+}
+
+async function removeRequest(id) {
+  try {
+    await api.deleteRequest(id);
+    state.requests = state.requests.filter((r) => r.id !== id);
+    if (state.editingReq === id) fillAddForm(null);
+    toast('已刪除');
+  } catch (e) { toast('刪除失敗'); }
+  renderBank();
+}
+
 // ---------------------------------------------------------------- data
 
 async function load() {
@@ -278,6 +403,9 @@ async function load() {
     state.words = new Map(data.words.map((w) => [w.id, w]));
     state.cards = new Map(data.cards.map((c) => [c.word_id, c]));
     state.days = data.days;
+    state.plan = data.plan;
+    state.requests = data.requests;
+    state.feedback = new Map(data.feedback.map((f) => [f.word_id, f.kind]));
     state.loaded = true;
     state.lastLoad = Date.now();
     if (!state.queue || (state.qi === 0 && !state.undo.length)) {
@@ -320,6 +448,13 @@ document.addEventListener('click', (e) => {
   else if (d.g) grade(+d.g);
   else if (t.id === 'undo') undo();
   else if (d.known) manual('known', d.known, `已將 ${wordOf(d.known)?.word || ''} 標為掌握`);
+  else if (d.archive) manual('archive', d.archive, `已封存 ${wordOf(d.archive)?.word || ''}，不會再出現在複習中`);
+  else if (d.unarchive) manual('unarchive', d.unarchive, `已取消封存 ${wordOf(d.unarchive)?.word || ''}`);
+  else if (d.fb) feedback(d.wid, d.fb);
+  else if (d.intake) intake(d.intake);
+  else if (d.reqEdit) fillAddForm(state.requests.find((r) => r.id === d.reqEdit));
+  else if (d.reqDel) removeRequest(d.reqDel);
+  else if (t.id === 'aw-cancel') fillAddForm(null);
   else if (d.relearn) manual('relearn', d.relearn, `${wordOf(d.relearn)?.word || ''} 明天會再出現`);
   else if (d.quiz) { if (!state.quizPick.has(d.quiz)) { state.quizPick.set(d.quiz, d.opt); renderClinic(); renderDay(); renderBank(); } }
   else if (d.day) { state.selDay = d.day; renderDay(); }
@@ -331,7 +466,7 @@ document.addEventListener('click', (e) => {
 });
 
 document.addEventListener('keydown', (e) => {
-  if (e.target.matches('input')) return;
+  if (e.target.matches('input,textarea')) return;
   if (e.key === 'Enter' && e.target.matches('tr.row')) {
     state.openId = state.openId === e.target.dataset.open ? null : e.target.dataset.open; renderBank(); return;
   }
@@ -345,6 +480,7 @@ document.addEventListener('keydown', (e) => {
 });
 
 $('#q').addEventListener('input', (e) => { state.query = e.target.value; renderBank(); });
+$('#add-word').addEventListener('submit', (e) => { e.preventDefault(); submitAddForm(); });
 window.addEventListener('hashchange', route);
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState !== 'visible' || !state.session) return;
