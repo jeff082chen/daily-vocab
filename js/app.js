@@ -658,12 +658,19 @@ async function load() {
     state.savedAt = new Date().toISOString();
     state.lastLoad = Date.now();
     store.set(snapKey(state.uid), { ...data, savedAt: state.savedAt });
+    showResearchLink();
     if (location.hash === '#settings') loadCalibration();
   } catch (e) {
     if (state.loaded) { state.offline = true; ensureQueue(); }
     else state.status = online() ? '讀取單字庫失敗：' + (e && e.message ? e.message : '') : '目前離線，這台裝置上也還沒有存過單字本。';
   }
   render();
+}
+
+// The link to the AI research pages is shown only to accounts on the research reader list. A failed check
+// leaves it as it is; it never affects loading or syncing the vocabulary data.
+function showResearchLink() {
+  api.researchAccess().then((ok) => { $('#nav-research').hidden = !ok; }).catch(() => {});
 }
 
 // No session, but this device has a saved copy and is offline: show the copy and keep recording.
@@ -813,6 +820,7 @@ const started = api.init(async (s) => {
     Object.assign(state, { uid: null, outbox: null, words: new Map(), cards: new Map(), days: [], queue: null,
       undo: [], loaded: false, plan: null, settings: null, requests: [], feedback: new Map(), offline: false });
     $('#auth-msg').textContent = '';
+    $('#nav-research').hidden = true;
     return;
   }
   if (!(await openOffline())) showApp(false);

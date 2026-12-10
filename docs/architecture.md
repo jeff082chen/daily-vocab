@@ -10,6 +10,7 @@
 | 資料庫 | Supabase Postgres，`supabase/migrations/` | 教材目錄、每人的評分紀錄與排程狀態、FSRS 計算、權限 |
 | 參數擬合 | Claude 每月排程「每月 FSRS 個人參數擬合」，指示在 `schedule/optimizer.md`，程式在 `scripts/fit_fsrs.py` | 每月 1 日用官方 optimizer 擬合個人參數（R36） |
 | 排程任務 | Claude 排程「每日英文單字學習（Supabase）」，指示在 `schedule/prompt.md` | 每天 06:51 選字、寫教材、補齊使用者加的字、製作頑固字特訓、通知 Jeffrey |
+| AI 研究摘要（獨立子系統） | `research.html`、`research-history.html`、`research/*`；資料在 `ai_research` schema；ChatGPT 排程「每週 AI 研究與應用摘要」，指示在 `schedule/ai-research.md` | 每週一 09:00 整理 AI 研究與應用動態並存檔；網頁供授權帳號唯讀閱讀（見最後一節） |
 
 ## 資料模型（D1：共享教材、個人進度）
 
@@ -122,8 +123,56 @@
 
 ## 測試
 
-- `npm test`：前端純邏輯（日期、佇列、單字庫篩選、HTML 跳脫、事件佇列與離線套用、詞形比對、service worker 快取清單）。
-- `npm run test:db`（`scripts/test-db.sh`）：建立暫時資料庫，依序套用 Supabase stub、v1 基準 schema、v1 測試資料與後續 migration，然後執行 `tests/db/*.test.sql`：FSRS 向量比對、遷移結果、重播與復原、RLS 隔離、排程函式、第二階段的新字攝取、自行加字、回饋與來源規範，第三階段的設定權限，以及第四階段的訓練資料、個人參數寫入與校準。需要 Postgres 與 superuser（`PGHOST`、`PGUSER` 等環境變數）。
+- `npm test`：前端純邏輯（日期、佇列、單字庫篩選、HTML 跳脫、事件佇列與離線套用、詞形比對、service worker 快取清單），以及研究頁的 Markdown 渲染安全性、連結過濾、分頁與模組隔離。
+- `npm run test:db`（`scripts/test-db.sh`）：建立暫時資料庫，依序套用 Supabase stub、v1 基準 schema、v1 測試資料與後續 migration，然後執行 `tests/db/*.test.sql`：FSRS 向量比對、遷移結果、重播與復原、RLS 隔離、排程函式、第二階段的新字攝取、自行加字、回饋與來源規範，第三階段的設定權限，第四階段的訓練資料、個人參數寫入與校準，以及 AI 研究摘要的存檔函式、讀者權限與 RPC（`research.test.sql`）和歷史資料匯入（`research_import.test.sql`）。需要 Postgres 與 superuser（`PGHOST`、`PGUSER` 等環境變數）。
 - `python -m unittest discover tests/py`：以模擬的評分紀錄驗證擬合程式（需先安裝 `scripts/requirements-fsrs.txt`）。
 - GitHub Actions（`.github/workflows/test.yml`）在每個 PR 執行以上三組測試。
 - 瀏覽器流程（離線重新整理、恢復連線後同步、設定、匯出、短文點字、朗讀）以 Playwright 搭配模擬的 Supabase 手動驗證，尚未納入 CI。
+- AI 研究摘要的瀏覽器流程（登入、空資料、完整週報、歷史搜尋與分頁、惡意內容、權限隔離、離線、跨分頁登出）同樣以 Playwright 手動驗證：模擬的 Supabase API 把每個請求轉成本機測試資料庫上以 `authenticated`／`anon` 角色執行的 SQL，所以權限與 RLS 是真實的；尚未納入 CI。
+
+## AI 研究摘要（獨立子系統）
+
+與單字本共用 GitHub Pages、Supabase 專案、帳號與 service worker，其餘完全分開：
+
+| | 單字本 | AI 研究摘要 |
+| --- | --- | --- |
+| 頁面與程式 | `index.html`、`js/*` | `research.html`、`research-history.html`、`research/app.js`（進入點）、`model.js`（純函式）、`render.js`（DOM）、`style.css` |
+| 資料 | `public` 與 `private` schema | `ai_research` schema |
+| 排程 | Claude（每日選字、每月擬合） | ChatGPT（每週一 09:00），指示 `schedule/ai-research.md` |
+| 離線 | IndexedDB 副本與事件佇列 | 不在裝置上保存內容，離線時提示需要連線 |
+
+研究頁只 import `js/config.js`（Supabase 網址與 publishable key），不載入 `js/app.js`，也不呼叫任何單字 RPC、IndexedDB、事件佇列或快捷鍵。單字本這邊唯一的改動是頁首多一個預設隱藏的「AI 研究摘要」連結：每次成功載入單字資料後呼叫 `research_access()`，結果為 true 才顯示；這個呼叫失敗時直接忽略，不影響載入與同步。
+
+### 資料庫
+
+- `ai_research.items`：每個研究項目一筆，以 `canonical_url`、無版本號的 `arxiv_id`、小寫 `doi` 三個唯一鍵去重；`first_covered` 為第一次收錄的日期。
+- `ai_research.reports`：每期一筆（主鍵 `report_date`），保存涵蓋期間、完整 Markdown 與排程送出的 JSON payload。
+- `ai_research.report_items`：某一期收錄了哪些項目，含當期排名、分類（`research`／`applied`）、當期重點與「新進展」理由 `update_reason`。同一項目有實質新進展時可在後續期數再次收錄。
+- `ai_research.runs`：每次排程執行的紀錄（started／saved／failed）。只有管理員可讀。
+- `ai_research.readers`：可以閱讀研究摘要的帳號（allowlist）。
+- `ai_research.save_report(run_id, date, start, end, markdown, items)`：排程唯一的寫入方式。在一個交易中驗證排名連續、研究動態排在應用層面之前、每類最多 10 項、項目未曾收錄（除非附 `update_reason`），然後寫入 reports、items、report_items 並把 run 標為 saved。同一天以相同內容重送會回傳 `already_saved`，內容不同則拒絕，所以排程在不確定是否寫入成功時可以安全重試。
+
+migration：`20261210114745_create_ai_research_digest.sql`（結構與存檔函式）、`20261210141641_ai_research_browser_read_only.sql`（讀者名單、RLS 與唯讀 RPC）。兩者與正式資料庫的 migration 紀錄逐字相同。
+
+### 權限設計
+
+- 排程透過 Supabase 連接器以管理員身分執行 SQL，`save_report` 對 `anon`、`authenticated`、`service_role` 都沒有執行權限。「只透過 `save_report` 寫入、只動 `ai_research`」是 prompt 層的約定，與單字排程相同。
+- 瀏覽器（`authenticated`）對 `ai_research` 只有 schema `USAGE` 與 items、reports、report_items、readers 的 `SELECT`，沒有任何寫入權限，也讀不到 runs。四張表都啟用 RLS：讀者名單只能看到自己那一筆；其他三張表只有在讀者名單中的帳號才能讀。
+- 網頁只呼叫 `public` 中的四個唯讀 RPC：`research_access()`、`research_report(p_date)`、`research_report_dates(p_offset)`、`research_archive(p_offset, p_query, p_category)`。它們都是 `SECURITY INVOKER`，所以權限完全由上述 grant 與 RLS 決定；不在讀者名單的帳號呼叫時只會得到 false、null 或空陣列。`anon` 對這四個函式與 `ai_research` schema 都沒有權限。`ai_research` 不需要加入 Data API 的 exposed schemas。
+- 日期晚於今天（台北時間）的期數不會出現在最新摘要與日期列表中。歷史 RPC 每次最多回傳 51 筆（顯示 50 筆，多的一筆用來判斷是否還有下一頁），搜尋字串只取前 200 字並以 `strpos` 做不分大小寫的字面比對，`%`、`_` 不是萬用字元。
+- 新增或移除讀者只能由管理員直接修改 `ai_research.readers`。
+
+### 不可信內容的渲染
+
+摘要內容由排程從網頁整理而來，視為不可信資料。`render.js` 只用 `createElement` 與文字節點建立 DOM，不解析 HTML，因此內容中的 `<script>`、`<img onerror>` 等都只會顯示為文字。支援的 Markdown 子集：標題、段落、項目與編號清單、引言、程式碼區塊、分隔線、簡單表格、粗體、斜體、行內程式碼、`[文字](https://…)` 與裸露的 https 網址。連結只接受不含帳密的 `https:` 網址，其他（`javascript:`、`data:`、`http:`）一律顯示為文字，外部連結加上 `rel="noopener noreferrer"`。`tests/js/research.test.js` 以沒有 HTML 解析器的假 DOM 驗證這些規則。
+
+### 登入狀態
+
+研究頁建立自己的 supabase-js client，與單字本共用瀏覽器中同一份 session，所以在任一頁登入或登出都會反映到另一頁。換帳號、登出或權限變更時，頁面清空內容並以版本號丟棄過期的回應；回到分頁時（每分鐘最多一次）重新確認 `research_access()`，權限被撤銷就清空畫面，仍有權限則保留已載入的分頁與搜尋結果。離線且 session 過期時顯示離線說明，而不是要求輸入密碼。
+
+### 維護注意事項
+
+- 修改週報 prompt：先改 `schedule/ai-research.md`，合併後同步到 ChatGPT 的排程設定。輸出的 JSON 欄位須與 `save_report` 一致。
+- 變更 `ai_research` 結構或 RPC：新增 migration 並補 `tests/db/research.test.sql`，不要修改已套用的 migration。新增 RPC 時記得 `revoke ... from public, anon, authenticated, service_role` 再只 grant 給 `authenticated`，因為 Supabase 預設會把 `public` schema 中新函式的執行權給所有角色。
+- 新增 `research/` 檔案時要加進 `sw.js` 的 `SHELL`（`tests/js/research.test.js` 會檢查），並更新 `VERSION`。
+- `supabase/data/ai_research_claude_archive.sql` 是已在正式環境執行過的一次性匯入，重跑時會略過已存在的日期。

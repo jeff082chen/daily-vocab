@@ -6,6 +6,7 @@
 - 資料：Supabase。單字教材所有人共用，評分紀錄與複習進度每人獨立，由 Row Level Security 隔離；複習排程以 FSRS-6 在資料庫內計算
 - 帳號採邀請制，頁面中的 Supabase publishable key 是設計上可公開的金鑰
 - 需求：[`docs/requirements.md`](docs/requirements.md)；架構：[`docs/architecture.md`](docs/architecture.md)
+- 另有獨立的「AI 研究摘要」頁面（[`research.html`](research.html)、[`research-history.html`](research-history.html)），只開放給授權帳號閱讀，見下方說明
 
 ## 開發與測試
 
@@ -16,7 +17,7 @@ npm run test:db      # 資料庫測試，需要本機 Postgres 與 superuser（P
 pip install -r scripts/requirements-fsrs.txt && python -m unittest discover tests/py   # 參數擬合程式
 ```
 
-資料庫變更一律新增 `supabase/migrations/` 下的 migration 檔，並補上 `tests/db/` 的測試。
+資料庫變更一律新增 `supabase/migrations/` 下的 migration 檔，並補上 `tests/db/` 的測試。migration 的檔名版本與正式資料庫的 migration 紀錄一致；新環境依檔名順序套用全部 migration 即可重建結構。`supabase/data/` 是一次性的資料匯入（不是 migration），需要時在 migration 之後執行。
 
 ## 排程任務
 
@@ -25,3 +26,20 @@ pip install -r scripts/requirements-fsrs.txt && python -m unittest discover test
 完整指示存於 [`schedule/prompt.md`](schedule/prompt.md)，這是唯一的正式版本：修改時先改 repo，合併後再同步到排程設定。
 
 每月 1 日 03:17（台北時間）另有排程「每月 FSRS 個人參數擬合」，為評分紀錄達 400 筆的使用者擬合個人參數，指示在 [`schedule/optimizer.md`](schedule/optimizer.md)。
+
+每週一 09:00（台北時間）由 ChatGPT 的排程「每週 AI 研究與應用摘要」產生 AI 研究摘要，指示在 [`schedule/ai-research.md`](schedule/ai-research.md)，同樣以 repo 為正式版本，合併後再同步到 ChatGPT 的排程設定。三個排程各自獨立：彼此不呼叫、不共用資料表，其中一個失敗不影響其他兩個。
+
+| 排程 | 平台與時間（台北） | 指示 | 寫入 |
+| --- | --- | --- | --- |
+| 每日英文單字學習（Supabase） | Claude，每天 06:51 | `schedule/prompt.md` | `private.publish_day` 等單字函式 |
+| 每月 FSRS 個人參數擬合 | Claude，每月 1 日 03:17 | `schedule/optimizer.md` | `private.set_user_weights` |
+| 每週 AI 研究與應用摘要 | ChatGPT，每週一 09:00 | `schedule/ai-research.md` | `ai_research.save_report` |
+
+## AI 研究摘要
+
+- **頁面**：[最新摘要](research.html) 顯示最近一期的完整摘要（今天有新的一期就顯示今天的，否則標明是最近一期），也可用 `research.html?date=YYYY-MM-DD` 開啟某一期；[歷史紀錄](research-history.html) 依日期列出各期，並可搜尋標題、來源、主題標籤與重點，依「研究動態／應用層面」篩選，每頁 50 筆。單字本頁首的「AI 研究摘要」連結只對授權帳號顯示。
+- **登入與權限**：沿用單字本的帳號與登入狀態（同一個 Supabase session）。預設只有通知對象的帳號（`private.app_config.notify_user`）在讀者名單 `ai_research.readers` 中；其他受邀帳號與匿名訪客讀不到任何研究資料。瀏覽器只能透過四個唯讀 RPC 讀取，沒有任何寫入權限。研究頁不提供登出，登出請回到單字本的設定頁，以保留「還有未同步紀錄時不能登出」的保護。
+- **新增讀者**：需要管理員在 Supabase SQL editor 執行 `insert into ai_research.readers (user_id) values ('<auth.users 的 id>');`，移除則 `delete`。這是刻意不做成網頁功能的權限操作。
+- **離線**：頁面與程式由 service worker 快取，但研究內容不存在裝置上（不寫入 IndexedDB），離線時頁面會說明需要連線。
+- **歷史資料**：2026-11-30、12-01、12-07 三期（34 項）由原 Claude 排程的「AI 摘要存檔」匯入（`supabase/data/ai_research_claude_archive.sql`）。舊存檔只保存各項目的重點，沒有完整全文，因此這三期的內容是依項目欄位排版，並在開頭註明。
+- 資料庫結構、權限設計與維護注意事項見 [`docs/architecture.md`](docs/architecture.md#ai-研究摘要獨立子系統)。
