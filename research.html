@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI 研究摘要 · 每日英文單字本</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#101418">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700&family=Newsreader:opsz,wght@6..72,400;6..72,600&family=Noto+Sans+TC:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="research/style.css">
+</head>
+<body data-page="report">
+<header class="band"><div class="wrap">
+  <div class="top">
+    <div><h1>AI 研究摘要</h1><p class="sub">每週研究動態與應用層面的新方向 · 台北時間</p></div>
+    <nav aria-label="主要頁面"><a href="./">英文單字本</a><a href="research.html" aria-current="page">最新摘要</a><a href="research-history.html">歷史紀錄</a></nav>
+  </div>
+</div></header>
+<main class="band content"><div class="wrap">
+  <p id="status" class="state" role="status">讀取登入狀態中…</p>
+  <form id="login" class="login" hidden>
+    <h2>登入</h2>
+    <p class="meta">使用單字本的帳號登入。研究摘要只開放給已授權的帳號閱讀。</p>
+    <label for="email">Email</label><input id="email" type="email" autocomplete="email" required>
+    <label for="password">密碼</label><input id="password" type="password" autocomplete="current-password" minlength="8" required>
+    <button class="good" type="submit">登入</button>
+    <p id="login-msg" class="note" role="status"></p>
+  </form>
+  <section id="reader" hidden>
+    <div id="report-header" class="report-header"></div>
+    <article id="report" class="report" aria-label="研究摘要全文"></article>
+    <p class="note"><a href="research-history.html">瀏覽歷史週報與搜尋研究項目</a></p>
+  </section>
+  <button id="retry" type="button" hidden>重新讀取</button>
+</div></main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0/dist/umd/supabase.js"></script>
+<script type="module" src="research/app.js"></script>
+</body>
+</html>

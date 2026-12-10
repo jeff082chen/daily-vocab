@@ -91,5 +91,8 @@ export async function exportData() {
   return log;
 }
 
+// Whether this account may read the AI research pages (research.html); only used to show the nav link.
+export const researchAccess = async () => must(await sb.rpc('research_access')) === true;
+
 // Calibration (R37): predicted recall probability bins against the share actually recalled.
 export const myCalibration = async () => must(await sb.rpc('my_calibration'));

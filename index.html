@@ -28,7 +28,7 @@ h1{font:700 clamp(30px,5vw,44px)/1.05 Manrope,"Noto Sans TC",sans-serif;margin:0
 h2{font:700 22px/1.2 Manrope,"Noto Sans TC",sans-serif;margin:0 0 14px}
 .sub{color:var(--mute);margin:6px 0 0}
 .top{display:flex;flex-wrap:wrap;gap:16px 28px;align-items:end;justify-content:space-between}
-nav{display:flex;gap:6px}
+nav{display:flex;gap:6px;flex-wrap:wrap}
 nav a{padding:10px 16px;border-radius:999px;color:var(--ink);text-decoration:none;font-weight:600;border:1px solid var(--line);min-height:44px;display:inline-flex;align-items:center}
 nav a[aria-current=page]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .figs{display:grid;grid-template-columns:minmax(0,1.4fr) repeat(3,minmax(0,1fr));gap:12px;margin-top:22px}
@@ -140,7 +140,7 @@ table.calib tr.few td{color:var(--mute)}table.calib tr.sum td{font-weight:700}
 <header class="band" style="padding-bottom:8px"><div class="wrap">
   <div class="top">
     <div><h1>每日英文單字本</h1><p class="sub" id="today"></p></div>
-    <nav class="appbit" hidden aria-label="主要頁面"><a href="#today" id="nav-today">今日</a><a href="#words" id="nav-words">單字庫</a><a href="#settings" id="nav-settings">設定</a></nav>
+    <nav class="appbit" hidden aria-label="主要頁面"><a href="#today" id="nav-today">今日</a><a href="#words" id="nav-words">單字庫</a><a href="#settings" id="nav-settings">設定</a><a href="research.html" id="nav-research" hidden>AI 研究摘要</a></nav>
   </div>
   <p class="sync" id="sync" role="status" hidden></p>
   <div class="figs appbit" id="figs" hidden></div>
