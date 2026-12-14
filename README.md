@@ -27,13 +27,13 @@ pip install -r scripts/requirements-fsrs.txt && python -m unittest discover test
 
 每月 1 日 03:17（台北時間）另有排程「每月 FSRS 個人參數擬合」，為評分紀錄達 400 筆的使用者擬合個人參數，指示在 [`schedule/optimizer.md`](schedule/optimizer.md)。
 
-每週一 09:00（台北時間）由 ChatGPT 的排程「每週 AI 研究與應用摘要」產生 AI 研究摘要，指示在 [`schedule/ai-research.md`](schedule/ai-research.md)，同樣以 repo 為正式版本，合併後再同步到 ChatGPT 的排程設定。三個排程各自獨立：彼此不呼叫、不共用資料表，其中一個失敗不影響其他兩個。
+每週一 06:57（台北時間）由 ChatGPT 的排程「每週 AI 研究與應用摘要」產生 AI 研究摘要，指示在 [`schedule/ai-research.md`](schedule/ai-research.md)，同樣以 repo 為正式版本，合併後再同步到 ChatGPT 的排程設定。三個排程各自獨立：彼此不呼叫、不共用資料表，其中一個失敗不影響其他兩個。
 
 | 排程 | 平台與時間（台北） | 指示 | 寫入 |
 | --- | --- | --- | --- |
 | Daily Vocab 每日教材 | ChatGPT，每天 06:51 | `schedule/chatgpt-daily.md`（教材規格：`schedule/prompt.md`） | `private.publish_day` 等單字函式 |
 | 每月 FSRS 個人參數擬合 | Claude，每月 1 日 03:17 | `schedule/optimizer.md` | `private.set_user_weights` |
-| 每週 AI 研究與應用摘要 | ChatGPT，每週一 09:00 | `schedule/ai-research.md` | `ai_research.save_report` |
+| 每週 AI 研究與應用摘要 | ChatGPT，每週一 06:57 | `schedule/ai-research.md` | `ai_research.save_report` |
 
 ## AI 研究摘要
 
