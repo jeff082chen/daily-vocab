@@ -21,9 +21,9 @@ pip install -r scripts/requirements-fsrs.txt && python -m unittest discover test
 
 ## 排程任務
 
-每天 06:51（台北時間）由 Claude 的排程任務「每日英文單字學習（Supabase）」執行：選 5 個新單字、透過資料庫函式寫入 Supabase、補齊使用者自己加的字、製作頑固字特訓教材，並推播通知。
+每天 06:51（台北時間）由 ChatGPT 的排程任務「Daily Vocab 每日教材」執行：選 5 個新單字、透過資料庫函式寫入 Supabase、補齊使用者自己加的字、製作頑固字特訓教材，並推播通知。
 
-完整指示存於 [`schedule/prompt.md`](schedule/prompt.md)，這是唯一的正式版本：修改時先改 repo，合併後再同步到排程設定。
+原始教材規格保留於 [`schedule/prompt.md`](schedule/prompt.md)；ChatGPT 每日排程的完整執行指示存於 [`schedule/chatgpt-daily.md`](schedule/chatgpt-daily.md)，包含 2026-12-14 修正的 Dry-run 結果解析、正式發布及獨立資料庫核對流程。後續修改應同步維護 repo 與實際排程設定。
 
 每月 1 日 03:17（台北時間）另有排程「每月 FSRS 個人參數擬合」，為評分紀錄達 400 筆的使用者擬合個人參數，指示在 [`schedule/optimizer.md`](schedule/optimizer.md)。
 
@@ -31,7 +31,7 @@ pip install -r scripts/requirements-fsrs.txt && python -m unittest discover test
 
 | 排程 | 平台與時間（台北） | 指示 | 寫入 |
 | --- | --- | --- | --- |
-| 每日英文單字學習（Supabase） | Claude，每天 06:51 | `schedule/prompt.md` | `private.publish_day` 等單字函式 |
+| Daily Vocab 每日教材 | ChatGPT，每天 06:51 | `schedule/chatgpt-daily.md`（教材規格：`schedule/prompt.md`） | `private.publish_day` 等單字函式 |
 | 每月 FSRS 個人參數擬合 | Claude，每月 1 日 03:17 | `schedule/optimizer.md` | `private.set_user_weights` |
 | 每週 AI 研究與應用摘要 | ChatGPT，每週一 09:00 | `schedule/ai-research.md` | `ai_research.save_report` |
 
