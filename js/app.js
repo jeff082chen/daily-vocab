@@ -46,6 +46,8 @@ const state = {
   openId: null,
   busy: false,
   quizPick: new Map(),
+  tab: 'new',            // today view: 'new' (today's words and passage) or 'clinic' (leech clinic)
+  deckAt: 0,             // first clinic card in view, kept across re-renders
   lastLoad: 0,
 };
 
@@ -205,19 +207,87 @@ function clinicHtml(w, c) {
 function renderClinic() {
   const cards = [...state.cards.values()].filter((c) => !c.archived);
   const waiting = cards.filter((c) => c.suspended);
-  const recent = cards.filter((c) => !c.suspended && c.clinic && c.clinic.date && diffDays(state.today, c.clinic.date) <= 6);
-  const band = $('#clinic-band');
-  band.hidden = !waiting.length && !recent.length;
-  if (band.hidden) return;
-  $('#clinic').innerHTML = `<h2>頑固字特訓</h2>
+  const recent = cards.filter((c) => !c.suspended && c.clinic && c.clinic.date && diffDays(state.today, c.clinic.date) <= 6)
+    .filter((c) => wordOf(c.word_id));
+  const n = waiting.length + recent.length;
+  const cnt = $('#clinic-n');
+  cnt.hidden = !n;
+  cnt.textContent = n;
+  cnt.className = 'cnt' + (recent.length ? ' hot' : '');
+  $('#tab-clinic').setAttribute('aria-label', `頑固字特訓${n ? `，${n} 個字` : ''}`);
+  if (!n) {
+    $('#clinic').innerHTML = '<p class="empty">目前沒有頑固字。自上次特訓後又忘記 4 次的字會暫停複習並移到這裡，隔天早上的排程會為它製作特訓教材。</p>';
+    return;
+  }
+  $('#clinic').innerHTML = `
   ${waiting.length ? `<p class="note" style="margin:0 0 14px">等待特訓：${waiting.map((c) => label(wordOf(c.word_id) || {})).join('、')}。這些字已暫停複習，隔天早上的排程會為它們製作專門教材，之後重新開始複習。</p>` : ''}
   ${waiting.filter((c) => c.clinic_count >= 3).map((c) => `<p class="note">${label(wordOf(c.word_id) || {})} 已經特訓 ${c.clinic_count} 次仍記不住。如果只需要讀得懂、不必主動使用，可以封存它。</p>
     <div class="btns tight"><button data-archive="${esc(c.word_id)}">封存 ${label(wordOf(c.word_id) || {})}</button></div>`).join('')}
-  ${recent.length ? `<div class="grid one">${recent.map((c) => {
+  ${recent.length ? `<div class="deck-nav" id="deck-nav">
+      <span class="pos" id="deck-pos" aria-live="polite"></span>
+      <span class="dots" aria-hidden="true">${recent.map(() => '<i></i>').join('')}</span>
+      <button data-deck="-1" aria-label="上一張">‹</button><button data-deck="1" aria-label="下一張">›</button>
+    </div>
+    <div class="deck" id="deck" tabindex="0" role="region" aria-roledescription="字卡" aria-label="特訓字卡，可左右滑動">${recent.map((c) => {
     const w = wordOf(c.word_id);
-    return w ? `<article class="card"><div>${headword(w)}</div><div class="zh">${esc(w.zh)}</div>${clinicHtml(w, c)}<p class="meta">特訓日期 ${esc(c.clinic.date)}，下次複習：${rel(c.due)}</p>${c.clinic_count >= 3
-      ? `<p class="note">這個字已經特訓 ${c.clinic_count} 次。如果只需要讀得懂、不必主動使用，可以封存它。</p><button data-archive="${esc(w.id)}">封存這個字</button>` : ''}</article>` : '';
+    return `<article class="card"><div>${headword(w)}</div><div class="zh">${esc(w.zh)}</div>${clinicHtml(w, c)}<p class="meta">特訓日期 ${esc(c.clinic.date)}，下次複習：${rel(c.due)}</p>${c.clinic_count >= 3
+      ? `<p class="note">這個字已經特訓 ${c.clinic_count} 次。如果只需要讀得懂、不必主動使用，可以封存它。</p><button data-archive="${esc(w.id)}">封存這個字</button>` : ''}</article>`;
   }).join('')}</div>` : ''}`;
+  const deck = $('#deck');
+  if (deck) {
+    deck.addEventListener('scroll', () => { state.deckAt = deckFirst(deck); deckNav(); }, { passive: true });
+    deckTo(Math.min(state.deckAt, recent.length - 1), true);
+  }
+}
+
+// The clinic deck scrolls sideways one card at a time (two on wide screens); swipe, the arrow buttons or the
+// arrow keys move it, and the position survives re-renders such as answering a quiz.
+const deckCards = (deck) => [...deck.children];
+function deckFirst(deck) {
+  const cs = deckCards(deck);
+  let best = 0;
+  cs.forEach((c, i) => { if (Math.abs(c.offsetLeft - deck.scrollLeft) < Math.abs(cs[best].offsetLeft - deck.scrollLeft)) best = i; });
+  return best;
+}
+function deckTo(i, instant) {
+  const deck = $('#deck');
+  if (!deck) return;
+  const cs = deckCards(deck);
+  const c = cs[Math.max(0, Math.min(i, cs.length - 1))];
+  if (c) deck.scrollTo({ left: c.offsetLeft, behavior: instant ? 'instant' : undefined });
+  if (instant) state.deckAt = deck.clientWidth ? deckFirst(deck) : state.deckAt;
+  deckNav();
+}
+function deckNav() {
+  const deck = $('#deck'), nav = $('#deck-nav');
+  if (!deck || !nav) return;
+  const cs = deckCards(deck);
+  const vis = cs.map((c) => c.offsetLeft >= deck.scrollLeft - 4 && c.offsetLeft + c.offsetWidth <= deck.scrollLeft + deck.clientWidth + 4);
+  const shown = vis.reduce((a, v) => a + v, 0) || 1;
+  nav.hidden = !deck.clientWidth || shown >= cs.length;
+  const first = Math.max(0, vis.indexOf(true));
+  const last = first + shown - 1;
+  $('#deck-pos').textContent = shown > 1 ? `第 ${first + 1}–${last + 1} 張，共 ${cs.length} 張` : `第 ${first + 1} 張，共 ${cs.length} 張`;
+  nav.querySelectorAll('.dots i').forEach((d, i) => d.classList.toggle('on', vis[i]));
+  nav.querySelector('[data-deck="-1"]').disabled = first <= 0;
+  nav.querySelector('[data-deck="1"]').disabled = last >= cs.length - 1;
+}
+
+function renderTabs() {
+  for (const t of ['new', 'clinic']) {
+    const on = state.tab === t;
+    const b = $('#tab-' + t);
+    b.setAttribute('aria-selected', on);
+    b.tabIndex = on ? 0 : -1;
+    $('#p-' + t).hidden = !on;
+  }
+  if (state.tab === 'clinic') deckTo(state.deckAt, true);
+}
+
+function selectTab(t, focus) {
+  state.tab = t;
+  renderTabs();
+  if (focus) $('#tab-' + t).focus();
 }
 
 // Words in the passage that the member has met can be tapped for their meaning and memory state (R39).
@@ -255,13 +325,11 @@ function renderDay() {
   const d = state.days.find((x) => x.date === state.selDay) || state.days[0];
   $('#days').innerHTML = state.days.map((x) => `<button data-day="${esc(x.date)}" aria-pressed="${x === d}">${x.date === state.today ? '今天' : esc(x.date.slice(5).replace('-', '/'))}</button>`).join('');
   if (!d) {
-    $('#day-title').textContent = '今日新字';
     $('#newwords').innerHTML = `<p class="empty">${state.loaded ? '還沒有任何課程。排程每天早上 6:51 會在這裡加入 5 個新字。' : esc(state.status)}</p>`;
     $('#passage-box').innerHTML = '';
     renderIntake(null);
     return;
   }
-  $('#day-title').textContent = d.date === state.today ? '今日新字' : `${d.date} 的新字`;
   renderIntake(d);
   $('#newwords').innerHTML = (d.new_words || []).map((id) => wordCard(wordOf(id))).join('');
   const hk = d.hook || {}, u = safeUrl(hk.url);
@@ -448,7 +516,7 @@ function route() {
 
 function render() {
   $('#today').textContent = state.today.replace(/-/g, ' / ') + '　台北時間';
-  renderSync(); renderFigures(); renderReview(); renderClinic(); renderDay(); renderBank(); renderSettings();
+  renderSync(); renderFigures(); renderReview(); renderClinic(); renderDay(); renderTabs(); renderBank(); renderSettings();
 }
 
 // ---------------------------------------------------------------- events and sync
@@ -740,6 +808,8 @@ document.addEventListener('click', (e) => {
   else if (d.peek) { state.peek = state.peek === d.peek ? null : d.peek; renderDay(); }
   else if ('peekClose' in d) { const id = state.peek; state.peek = null; renderDay(); document.querySelector(`[data-peek="${CSS.escape(id || '')}"]`)?.focus(); }
   else if (d.day) { state.selDay = d.day; state.peek = null; renderDay(); }
+  else if (d.tab) selectTab(d.tab);
+  else if (d.deck) { const deck = $('#deck'); if (deck) deckTo(deckFirst(deck) + Number(d.deck)); }
   else if (d.f) {
     state.filter = d.f;
     for (const b of document.querySelectorAll('#chips button')) b.setAttribute('aria-pressed', b === t);
@@ -749,6 +819,13 @@ document.addEventListener('click', (e) => {
 
 document.addEventListener('keydown', (e) => {
   if (e.target.matches('input,textarea,select')) return;
+  if (e.target.matches('[role=tab]') && ['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) {
+    e.preventDefault();
+    const tabs = ['new', 'clinic'], i = tabs.indexOf(e.target.dataset.tab);
+    const j = e.key === 'Home' ? 0 : e.key === 'End' ? tabs.length - 1 : (i + (e.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length;
+    selectTab(tabs[j], true);
+    return;
+  }
   if (e.key === 'Enter' && e.target.matches('tr.row')) {
     state.openId = state.openId === e.target.dataset.open ? null : e.target.dataset.open; renderBank(); return;
   }
@@ -776,6 +853,7 @@ window.addEventListener('online', async () => {
   else if (!state.session) { showApp(false); $('#auth-msg').textContent = '請重新登入，這台裝置上的紀錄會在登入後同步。'; }
 });
 window.addEventListener('offline', () => { state.offline = true; renderSync(); });
+window.addEventListener('resize', () => deckNav(), { passive: true });
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState !== 'visible' || !state.session) return;
   if (!checkDay() && Date.now() - state.lastLoad > 60000 && !state.busy) load();
