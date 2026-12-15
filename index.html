@@ -17,7 +17,7 @@
    IDEA: a newspaper reader's word ledger, headwords set like a dictionary entry
    PICTURE: the review card itself, large, right under the title
    COLOUR and TYPE: white ground, ink #101418, one yellow slab on today's due count; Newsreader headwords, Manrope + Noto Sans TC
-   LAYOUT: figures strip, review card, today's words, passage, then the word bank */
+   LAYOUT: figures strip, review card, then tabs: today's words with the passage, or the leech clinic as a swipeable deck */
 :root{color-scheme:light dark;--bg:light-dark(#ffffff,#101418);--ink:light-dark(#101418,#eef1f4);--mute:light-dark(#56616d,#9ca7b3);--line:light-dark(#e2e6ea,#28303a);--card:light-dark(#f5f6f7,#171d25);--hi:#ffd84a;--bad:light-dark(#a8261d,#ff9188);--ok:light-dark(#1b6a3d,#86d9a6)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
@@ -133,8 +133,24 @@ label.opt input{width:18px;height:18px;accent-color:var(--ink)}
 table.calib{font-size:15px;margin-top:8px}table.calib td,table.calib th{padding:8px 6px}
 table.calib th.n,table.calib td.n{text-align:right;white-space:nowrap}
 table.calib tr.few td{color:var(--mute)}table.calib tr.sum td{font-weight:700}
+.tabs{display:flex;gap:4px;padding:4px;margin:0 0 18px;border:1px solid var(--line);border-radius:12px;background:var(--card);width:fit-content;max-width:100%}
+.tabs button{flex:1 1 auto;border:0;background:none;min-height:44px;padding:8px 20px;border-radius:9px;color:var(--mute);display:inline-flex;align-items:center;justify-content:center;gap:8px}
+.tabs button[aria-selected=true]{background:var(--bg);color:var(--ink);box-shadow:0 1px 3px rgb(0 0 0/.14)}
+.tabs .cnt{font-size:13px;line-height:1;padding:4px 8px;border-radius:999px;background:var(--line);color:var(--ink)}
+.tabs .cnt.hot{background:var(--hi);color:#101418}
+#passage-box:not(:empty){margin-top:clamp(28px,4vw,44px)}
+.deck{position:relative;display:grid;grid-auto-flow:column;grid-auto-columns:100%;gap:14px;align-items:start;overflow-x:auto;scroll-snap-type:x mandatory;overscroll-behavior-x:contain;scrollbar-width:none;border-radius:14px}
+.deck::-webkit-scrollbar{display:none}
+.deck>.card{scroll-snap-align:start;scroll-snap-stop:always}
+.deck-nav{display:flex;align-items:center;gap:10px;margin:0 0 12px}
+.deck-nav button{min-height:44px;min-width:44px;padding:0 12px}
+.deck-nav button:disabled{opacity:.35;cursor:default}
+.deck-nav .pos{color:var(--mute);font-size:14px;margin-inline-end:auto}
+.dots{display:flex;gap:6px}.dots i{width:7px;height:7px;border-radius:50%;background:var(--line)}.dots i.on{background:var(--ink)}
+@media(min-width:900px){.deck{grid-auto-columns:calc(50% - 7px)}}
+@media(prefers-reduced-motion:no-preference){.deck{scroll-behavior:smooth}}
 [hidden]{display:none!important}
-@media(max-width:600px){.figs{grid-template-columns:repeat(3,minmax(0,1fr))}.fig.due{grid-column:1/-1}table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:6em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:5.5em;margin-inline-start:-6em;white-space:normal;color:var(--mute);font:13px Manrope,sans-serif}.stack td:empty{display:none}.stack tr.det{display:block}.stack tr.det td{padding:12px}.stack tr.det td::before{display:none}}
+@media(max-width:600px){.tabs{width:100%}.figs{grid-template-columns:repeat(3,minmax(0,1fr))}.fig.due{grid-column:1/-1}table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:6em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:5.5em;margin-inline-start:-6em;white-space:normal;color:var(--mute);font:13px Manrope,sans-serif}.stack td:empty{display:none}.stack tr.det{display:block}.stack tr.det td{padding:12px}.stack tr.det td::before{display:none}}
 @media(prefers-reduced-motion:no-preference){.bar i{transition:width .3s}}
 </style></head><body>
 <header class="band" style="padding-bottom:8px"><div class="wrap">
@@ -162,14 +178,19 @@ table.calib tr.few td{color:var(--mute)}table.calib tr.sum td{font-weight:700}
     <div class="review" id="review" aria-live="polite"></div>
     <p class="note">快捷鍵：空白鍵顯示釋義，H 顯示例句提示，S 朗讀單字，1／2／3 分別為不記得、模糊、記得（看過例句時 3 也算模糊）。評分會決定下次複習日期（FSRS 演算法，按鈕上會顯示各選項的下次複習日）：不記得隔天再考，記得則間隔逐漸拉長；記憶穩定度達 21 天視為已掌握。</p>
   </div></div>
-  <div class="band" style="padding-top:0" id="clinic-band" hidden><div class="wrap" id="clinic"></div></div>
   <div class="band" style="padding-top:0"><div class="wrap">
-    <h2 id="day-title">今日新字</h2>
-    <div class="days" id="days"></div>
-    <div class="grid" id="newwords"></div>
-    <div id="intake"></div>
+    <div class="tabs" role="tablist" aria-label="今日內容">
+      <button role="tab" id="tab-new" data-tab="new" aria-controls="p-new" aria-selected="true">每日新字</button>
+      <button role="tab" id="tab-clinic" data-tab="clinic" aria-controls="p-clinic" aria-selected="false" tabindex="-1">頑固字特訓<span class="cnt" id="clinic-n" hidden></span></button>
+    </div>
+    <div role="tabpanel" id="p-new" aria-labelledby="tab-new">
+      <div class="days" id="days"></div>
+      <div class="grid" id="newwords"></div>
+      <div id="intake"></div>
+      <div id="passage-box"></div>
+    </div>
+    <div role="tabpanel" id="p-clinic" aria-labelledby="tab-clinic" hidden><div id="clinic"></div></div>
   </div></div>
-  <div class="band" style="padding-top:0"><div class="wrap" id="passage-box"></div></div>
 </section>
 
 <section id="v-words" hidden>
