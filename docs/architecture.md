@@ -10,7 +10,7 @@
 | 資料庫 | Supabase Postgres，`supabase/migrations/` | 教材目錄、每人的評分紀錄與排程狀態、FSRS 計算、權限 |
 | 參數擬合 | Claude 每月排程「每月 FSRS 個人參數擬合」，指示在 `schedule/optimizer.md`，程式在 `scripts/fit_fsrs.py` | 每月 1 日用官方 optimizer 擬合個人參數（R36） |
 | 排程任務 | Claude 排程「每日英文單字學習（Supabase）」，指示在 `schedule/prompt.md` | 每天 06:51 選字、寫教材、補齊使用者加的字、製作頑固字特訓、通知 Jeffrey |
-| AI 研究摘要（獨立子系統） | `research.html`、`research-history.html`、`research/*`；資料在 `ai_research` schema；ChatGPT 排程「每週 AI 研究與應用摘要」，指示在 `schedule/ai-research.md` | 每週一 06:57 整理 AI 研究與應用動態並存檔；網頁供授權帳號唯讀閱讀（見最後一節） |
+| AI 研究摘要（獨立子系統） | `research.html`、`research-history.html`、`research/*`；資料在 `ai_research` schema；ChatGPT 排程「AI 研究與應用摘要」，指示在 `schedule/ai-research.md` | 每5天一次，06:57 整理 AI 研究與應用動態並存檔；網頁供授權帳號唯讀閱讀（見最後一節） |
 
 ## 資料模型（D1：共享教材、個人進度）
 
@@ -138,7 +138,7 @@
 | --- | --- | --- |
 | 頁面與程式 | `index.html`、`js/*` | `research.html`、`research-history.html`、`research/app.js`（進入點）、`model.js`（純函式）、`render.js`（DOM）、`style.css` |
 | 資料 | `public` 與 `private` schema | `ai_research` schema |
-| 排程 | Claude（每日選字、每月擬合） | ChatGPT（每週一 06:57），指示 `schedule/ai-research.md` |
+| 排程 | Claude（每日選字、每月擬合） | ChatGPT（每5天一次，06:57），指示 `schedule/ai-research.md` |
 | 離線 | IndexedDB 副本與事件佇列 | 不在裝置上保存內容，離線時提示需要連線 |
 
 研究頁只 import `js/config.js`（Supabase 網址與 publishable key），不載入 `js/app.js`，也不呼叫任何單字 RPC、IndexedDB、事件佇列或快捷鍵。單字本這邊唯一的改動是頁首多一個預設隱藏的「AI 研究摘要」連結：每次成功載入單字資料後呼叫 `research_access()`，結果為 true 才顯示；這個呼叫失敗時直接忽略，不影響載入與同步。
