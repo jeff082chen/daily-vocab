@@ -878,7 +878,20 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
   navigator.serviceWorker.register('sw.js').catch(() => {});
 }
 
-route(); render();
+// Right after a deploy the browser can still hold an older index.html (GitHub Pages sends max-age=600) next to
+// this newer script, and rendering then fails on elements the old page lacks. Signing in must not depend on
+// that, so a failed first render does not stop the Supabase client below from starting; the page fetches a
+// fresh copy of itself and reloads once (at most once a minute, so a real bug cannot loop).
+try { route(); render(); } catch (e) {
+  console.error(e);
+  let last = 0;
+  try { last = +sessionStorage.getItem('vocab:staleReload') || 0; } catch (x) { /* storage may be blocked */ }
+  if (Date.now() - last > 60000) {
+    try { sessionStorage.setItem('vocab:staleReload', String(Date.now())); } catch (x) { /* ignore */ }
+    Promise.all(['./', 'index.html'].map((u) => fetch(u, { cache: 'reload' }).catch(() => {})))
+      .then(() => location.reload());
+  }
+}
 const started = api.init(async (s) => {
   const had = !!state.session;
   state.session = s;
