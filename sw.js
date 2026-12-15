@@ -1,6 +1,6 @@
 // Service worker: keeps the app shell available offline (N2). Data is not cached here; the page keeps its
 // own copy of the member's data in IndexedDB. Supabase requests pass straight through.
-const VERSION = 'vocab-2026-12-15-tabs';
+const VERSION = 'vocab-2026-12-15-fresh';
 const SHELL = [
   './', 'index.html', 'manifest.webmanifest', 'icon.svg', 'favicon-32.png', 'apple-touch-icon.png',
   'icon-192.png', 'icon-512.png', 'icon-maskable-512.png',
@@ -16,7 +16,9 @@ const CACHE_FIRST = /^https:\/\/(cdn\.jsdelivr\.net|fonts\.googleapis\.com|fonts
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(VERSION).then((c) => Promise.all([
-    c.addAll(SHELL),
+    // cache: 'reload' skips the browser's HTTP cache (GitHub Pages sends max-age=600), so the shell stored here is
+    // one consistent version rather than a mix of old and new files.
+    c.addAll(SHELL.map((u) => new Request(u, { cache: 'reload' }))),
     c.add(new Request(LIB, { mode: 'cors' })).catch(() => {}),
   ])).then(() => self.skipWaiting()));
 });
@@ -28,10 +30,11 @@ self.addEventListener('activate', (e) => {
 });
 
 // The page's own files: the network first so a new version shows up at once, the cache when the network
-// fails or takes longer than three seconds.
+// fails or takes longer than three seconds. 'no-cache' revalidates with the server instead of taking the
+// browser's HTTP cache, which could otherwise hand out an old index.html next to a new app.js after a deploy.
 async function networkFirst(req) {
   const cache = await caches.open(VERSION);
-  const net = fetch(req).then((res) => {
+  const net = fetch(req.url, { cache: 'no-cache', credentials: 'same-origin' }).then((res) => {
     if (res.ok) cache.put(req, res.clone());
     return res;
   });
