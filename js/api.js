@@ -80,9 +80,14 @@ export async function updateRequest(id, { input, sentence, url, note }) {
 export const deleteRequest = async (id) => must(await sb.from('word_requests').delete().eq('id', id));
 
 // Material feedback (R38): kind is 'too_easy' or 'too_obscure'; null withdraws it.
-export async function setFeedback(wordId, kind) {
-  must(await sb.from('word_feedback').delete().eq('word_id', wordId));
-  if (kind) must(await sb.from('word_feedback').insert({ word_id: wordId, kind }));
+export async function setFeedback(wordId, kind, previous) {
+  const table = sb.from('word_feedback');
+  // UPDATE is granted only on kind and created_at. Do not delete the old vote before a replacement.
+  const query = !kind ? table.delete().eq('word_id', wordId)
+    : previous ? table.update({ kind, created_at: new Date().toISOString() }).eq('word_id', wordId)
+      : table.insert({ word_id: wordId, kind });
+  const rows = must(await query.select('word_id'));
+  if (rows.length !== 1) throw new Error('回饋已變動，請重新整理');
 }
 
 // Records one event (grade, known, relearn, archive, unarchive) and returns the card as it now stands.

@@ -94,3 +94,15 @@ test('stale tabs merge additions and acknowledgements, failed writes do not adva
   assert.equal(b.size, 1);
   assert.equal(isPermanent({code:'42501'}), false);
 });
+
+test('a stale tab must not resubmit an event after another tab undoes it', async () => {
+  const s = memStore();
+  const a = await new Outbox(s, 'k').load();
+  await a.add(ev('1'));
+  const b = await new Outbox(s, 'k').load();
+  await a.remove('1');
+  const sent = [];
+  await b.flush(async e => sent.push(e.id));
+  assert.deepEqual(sent, []);
+  assert.equal(b.size, 0);
+});

@@ -36,15 +36,23 @@ export class Outbox {
 
   async add(ev) { await this.change(rows => [...rows, ev]); }
 
+  // Serialize an undo with any other tab currently sending the same id.
+  exclusive(id, fn) {
+    const locks = globalThis.navigator?.locks;
+    return locks ? locks.request(this.key + ':' + id, fn) : fn();
+  }
+
   // Takes an event back before it is sent. Returns false if it is not queued or is being sent right now.
   async remove(id) {
     if (this.inflight === id || !this.has(id)) return false;
-    let removed = false;
-    await this.change(rows => {
-      removed = rows.some(e => e.id === id);
-      return rows.filter(e => e.id !== id);
+    return this.exclusive(id, async () => {
+      let removed = false;
+      await this.change(rows => {
+        removed = rows.some(e => e.id === id);
+        return rows.filter(e => e.id !== id);
+      });
+      return removed;
     });
-    return removed;
   }
 
   // Sends queued events one at a time, oldest first. Stops at the first retryable failure.
@@ -59,19 +67,29 @@ export class Outbox {
           const ev = this.items[0];
           this.inflight = ev.id;
           try {
-            let res;
-            try { res = await send(ev); }
-            catch (err) {
-              if (!isPermanent(err)) break;
+            const proceed = await this.exclusive(ev.id, async () => {
+              // An older tab may still remember an item already removed by undo or another sync.
+              const current = await this.store.get(this.key);
+              if (Array.isArray(current) && !current.some(item => item.id === ev.id)) {
+                this.items = this.items.filter(item => item.id !== ev.id);
+                return true;
+              }
+              let res;
+              try { res = await send(ev); }
+              catch (err) {
+                if (!isPermanent(err)) return false;
+                await this.drop(ev.id);
+                rejected++;
+                onRejected(ev, err);
+                return true;
+              }
+              // If local storage fails after the server accepted an id, retrying that id is safe.
               await this.drop(ev.id);
-              rejected++;
-              onRejected(ev, err);
-              continue;
-            }
-            // If local storage fails after the server accepted an id, retrying that id is safe.
-            await this.drop(ev.id);
-            sent++;
-            onSent(ev, res);
+              sent++;
+              onSent(ev, res);
+              return true;
+            });
+            if (!proceed) break;
           } finally {
             this.inflight = null;
           }

@@ -88,6 +88,7 @@ const spk = (text, name) => (canSpeak() && text
   ? `<button class="spk" data-say="${esc(text)}" aria-label="朗讀 ${esc(name || text)}" title="朗讀">${SPEAKER}</button>` : '');
 
 const examples = (list, n) => (Array.isArray(list) ? list : []).slice(0, n)
+  .filter(e => e && typeof e.en === 'string' && typeof e.zh === 'string')
   .map((e) => `<div class="ex"><p>${marked(e.en)}${spk(e.en, '例句')}</p><p class="t">${esc(e.zh)}</p></div>`).join('');
 
 const hintPool = (w, c) => [...(Array.isArray(w.examples) ? w.examples : []),
@@ -203,8 +204,8 @@ function wordCard(w) {
 function clinicHtml(w, c) {
   const k = c.clinic;
   if (!k) return '';
-  const ct = Array.isArray(k.contrast) ? k.contrast : [];
-  const qz = Array.isArray(k.quiz) ? k.quiz : [];
+  const ct = Array.isArray(k.contrast) ? k.contrast.filter(x => x && x.word) : [];
+  const qz = Array.isArray(k.quiz) ? k.quiz.filter(q => q && q.q && Array.isArray(q.options) && q.options.includes(q.answer)) : [];
   return `<div class="clin">
   ${k.diagnosis ? `<p class="nu"><b>可能卡住的原因</b>　${esc(k.diagnosis)}</p>` : ''}
   ${ct.length ? `<table class="stack"><thead><tr><th>容易混淆的字</th><th>中文</th><th>差別</th></tr></thead><tbody>${ct.map((x) => `<tr><td class="w" data-l="容易混淆的字">${esc(x.word)}</td><td data-l="中文">${esc(x.zh)}</td><td data-l="差別">${esc(x.diff)}</td></tr>`).join('')}</tbody></table>` : ''}
@@ -704,13 +705,17 @@ async function undo() {
 
 async function feedback(wordId, kind) {
   const token = revision;
-  const next = state.feedback.get(wordId) === kind ? null : kind;
+  if (state.busy) return;
+  state.busy = true;
+  const previous = state.feedback.get(wordId);
+  const next = previous === kind ? null : kind;
   try {
-    await api.setFeedback(wordId, next);
+    await api.setFeedback(wordId, next, previous);
     if (token !== revision) return;
     if (next) state.feedback.set(wordId, next); else state.feedback.delete(wordId);
     toast(next ? '已記錄回饋，排程選字時會參考' : '已撤回回饋');
-  } catch (e) { failed('儲存回饋'); }
+  } catch (e) { if (token === revision) failed('儲存回饋'); }
+  finally { if (token === revision) state.busy = false; }
   render();
 }
 

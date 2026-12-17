@@ -1,6 +1,6 @@
 // Service worker: keeps the app shell available offline (N2). Data is not cached here; the page keeps its
 // own copy of the member's data in IndexedDB. Supabase requests pass straight through.
-const VERSION = 'vocab-2026-12-17-review';
+const VERSION = 'vocab-2026-12-17-review-2';
 const SHELL = [
   './', 'index.html', 'manifest.webmanifest', 'icon.svg', 'favicon-32.png', 'apple-touch-icon.png',
   'icon-192.png', 'icon-512.png', 'icon-maskable-512.png',
