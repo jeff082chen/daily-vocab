@@ -28,3 +28,19 @@ export function figures(cards, today, left) {
     overdue: active.filter((c) => c.due < today && !c.suspended && c.introduced_on < today).length,
   };
 }
+
+// Keep the completed prefix for progress and undo. Never carry an answer or hint to another card.
+export function reconcileQueue(state) {
+  const due = buildQueue([...state.cards.values()], state.today);
+  const before = state.queue || [];
+  const current = before[state.qi];
+  const remaining = new Set(due);
+  const done = before.slice(0, state.qi).filter(id => !remaining.has(id));
+  const tail = before.slice(state.qi).filter(id => remaining.delete(id));
+  state.queue = [...done, ...tail, ...remaining];
+  state.qi = done.length;
+  if (current !== state.queue[state.qi]) {
+    state.revealed = false;
+    state.hint = -1;
+  }
+}

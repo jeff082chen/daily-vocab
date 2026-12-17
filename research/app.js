@@ -52,15 +52,15 @@ async function loadReport(token) {
   const head = $('report-header'), target = $('report');
   head.replaceChildren(); target.replaceChildren();
   if (!data) {
-    head.append(node('h2', wanted ? '找不到 ' + wanted + ' 的週報' : '尚無研究摘要'),
-      node('p', wanted ? '這一天沒有已存檔的週報，可到歷史紀錄查看其他日期。' : '每週排程完成並存檔後，摘要會顯示在這裡。', 'meta'));
+    head.append(node('h2', wanted ? '找不到 ' + wanted + ' 的摘要' : '尚無研究摘要'),
+      node('p', wanted ? '這一天沒有已存檔的摘要，可到歷史紀錄查看其他日期。' : '每 5 天的排程完成並存檔後，摘要會顯示在這裡。', 'meta'));
     return;
   }
   const today = taipeiDate();
   head.append(node('h2', data.report_date + (data.report_date === today ? ' · 今日摘要' : ' · 研究摘要')),
     node('p', '涵蓋 ' + data.window_start + ' 至 ' + data.window_end, 'meta'));
   if (!wanted && dateGiven(location.search)) head.append(node('p', '網址中的日期格式不正確，以下為最近一期摘要。', 'note'));
-  else if (!wanted && data.report_date !== today) head.append(node('p', '今天沒有新的週報，以下為最近一期已存檔的摘要。', 'note'));
+  else if (!wanted && data.report_date !== today) head.append(node('p', '今天沒有新的摘要，以下為最近一期已存檔的摘要。', 'note'));
   renderMarkdown(target, data.markdown);
   document.title = data.report_date + ' AI 研究摘要 · 每日英文單字本';
 }
@@ -71,7 +71,7 @@ async function moreDates(token) {
   try {
     const page = pageRows(await rpc('research_report_dates', { p_offset: datesOffset }));
     if (token !== revision) return;
-    if (!datesOffset && !page.rows.length) $('dates').append(node('p', '尚無已存檔的週報。', 'meta'));
+    if (!datesOffset && !page.rows.length) $('dates').append(node('p', '尚無已存檔的摘要。', 'meta'));
     for (const r of page.rows) $('dates').append(dateCard(r));
     datesOffset += page.rows.length;
     button.hidden = !page.more;
@@ -87,7 +87,7 @@ async function moreItems(token, filterToken) {
     $('archive-status').textContent = !itemsOffset && !page.rows.length
       ? (activeFilter.q || activeFilter.category ? '沒有符合條件的研究項目。' : '尚無研究項目。') : '';
     for (const r of page.rows) {
-      if (r.covered !== lastGroup) { $('archive').append(node('h3', r.covered + ' 週報', 'group-title')); lastGroup = r.covered; }
+      if (r.covered !== lastGroup) { $('archive').append(node('h3', r.covered + ' 摘要', 'group-title')); lastGroup = r.covered; }
       $('archive').append(archiveCard(r));
     }
     itemsOffset += page.rows.length;

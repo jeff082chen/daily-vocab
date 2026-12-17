@@ -43,3 +43,24 @@ test('figures ignore archived cards and count leeches and known words', () => {
   assert.deepEqual(f, { left: 3, learning: 3, known: 2, leeches: 1, overdue: 1 });
   assert.ok(isKnown(card({ id: 'g', manual_known: true })));
 });
+
+import { reconcileQueue } from '../../js/queue.js';
+test('archive, remote review and undo reconcile the queue without leaking the answer', () => {
+  const cards = new Map(['a','b','c'].map(id => [id, card({id})]));
+  const s = {cards, today, queue:['a','b','c'], qi:1, hint:0, revealed:true};
+  cards.get('a').last_review = today;
+  cards.get('b').archived = true;
+  reconcileQueue(s);
+  assert.deepEqual(s.queue, ['a','c']);
+  assert.equal(s.qi, 1);
+  assert.equal(s.revealed, false);
+  assert.equal(s.hint, -1);
+  cards.get('c').last_review = today;
+  cards.get('b').archived = false;
+  reconcileQueue(s);
+  assert.deepEqual(s.queue, ['a','b']);
+  cards.get('a').last_review = null;
+  reconcileQueue(s);
+  assert.equal(s.qi, 0);
+  assert.equal(new Set(s.queue).size, 2);
+});

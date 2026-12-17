@@ -10,11 +10,13 @@ better than the ones in use:
 
 How "better" is decided: 5-fold cross-validation over cards. In each fold the optimizer is fitted on the other
 cards, and both the fitted and the current parameters are scored on the held-out cards' reviews, so the two
-log losses are measured on exactly the same reviews and neither has seen them. The parameters that are stored
+log losses are measured on exactly the same reviews but a previously deployed personal baseline may already have seen some reviews. The parameters that are stored
 are then fitted on all reviews. Splitting by card keeps one card's later reviews out of its own training data.
 """
 import json
+import math
 import random
+from uuid import UUID
 import sys
 from importlib.metadata import version
 
@@ -33,8 +35,14 @@ def items_of(cards):
     return out
 
 
+def checked_weights(weights):
+    if len(weights) != 21 or not all(type(x) in (int, float) and math.isfinite(x) for x in weights):
+        raise ValueError("expected 21 finite weights")
+    return list(weights)
+
+
 def fit(items):
-    return list(F.FSRS(list(F.DEFAULT_PARAMETERS)).compute_parameters(items))
+    return checked_weights(list(F.FSRS(list(F.DEFAULT_PARAMETERS)).compute_parameters(items)))
 
 
 def weighted(evals):
@@ -46,6 +54,9 @@ def weighted(evals):
 
 
 def cross_validate(cards, current):
+    cards = [card for card in cards if len(card) > 1]
+    if len(cards) < FOLDS:
+        raise ValueError("not enough distinct cards for five folds")
     order = list(range(len(cards)))
     random.Random(SEED).shuffle(order)
     fitted, baseline = [], []
@@ -54,10 +65,13 @@ def cross_validate(cards, current):
         train = items_of([c for i, c in enumerate(cards) if i not in test_idx])
         test = items_of([c for i, c in enumerate(cards) if i in test_idx])
         if not train or not test:
-            continue
+            raise ValueError("empty fold")
         fitted.append((len(test), F.FSRS(fit(train)).evaluate(test)))
         baseline.append((len(test), F.FSRS(current).evaluate(test)))
-    return weighted(fitted), weighted(baseline)
+    scores = weighted(fitted), weighted(baseline)
+    if not all(math.isfinite(x) and x >= 0 for pair in scores for x in pair.values()):
+        raise ValueError("invalid validation score")
+    return scores
 
 
 def sql_literal(text):
@@ -68,11 +82,23 @@ def run(data):
     results = []
     optimizer = f"fsrs-rs-python {version('fsrs-rs-python')}"
     for m in data.get("eligible", []):
-        cards = [c for c in m["cards"] if len(c) >= 1]
-        current = [float(x) for x in m["current_weights"]]
+        uid = str(UUID(m["user_id"]))
+        cards = m["cards"]
+        if not isinstance(cards, list) or not all(isinstance(c, list) and c for c in cards):
+            raise ValueError("incomplete card sequences")
+        for c in cards:
+            for i, (grade, days) in enumerate(c):
+                if (type(grade) is not int or not 1 <= grade <= 3 or type(days) is not int
+                        or days < 0 or (i == 0 and days != 0)):
+                    raise ValueError("invalid rating or elapsed days")
+        if (type(m["reviews"]) is not int or m["reviews"] < 400
+                or sum(len(c) - 1 for c in cards) != m["reviews"]):
+            raise ValueError("ineligible or truncated review history")
+        current = checked_weights(m["current_weights"])
         cv, base = cross_validate(cards, current)
-        weights = [round(float(x), 6) for x in fit(items_of(cards))]
-        accept = cv["log_loss"] < base["log_loss"]
+        # Compare the actual values submitted to Postgres: a rounded tie must not deploy.
+        accept = round(cv["log_loss"], 6) < round(base["log_loss"], 6)
+        weights = [round(x, 6) for x in fit(items_of(cards))] if accept else []
         meta = {
             "reviews": m["reviews"],
             "log_loss": round(cv["log_loss"], 6),
@@ -82,13 +108,18 @@ def run(data):
             "optimizer": optimizer,
             "validation": f"{FOLDS}-fold cross-validation over cards",
         }
-        sql = ("select private.set_user_weights(" + sql_literal(m["user_id"]) + "::uuid, array["
-               + ", ".join(repr(w) for w in weights) + "]::float8[], " + sql_literal(json.dumps(meta)) + "::jsonb);")
+        sql = ("select private.set_user_weights(" + sql_literal(uid) + "::uuid, array["
+               + ", ".join(repr(w) for w in weights) + "]::float8[], " + sql_literal(json.dumps(meta)) + "::jsonb)"
+               + " where private.user_weights('" + uid + "'::uuid) = array["
+               + ", ".join(repr(x) for x in current) + "]::float8[]"
+               + " and not exists (select 1 from public.user_settings s where s.user_id = '" + uid
+               + "'::uuid and date_trunc('month', (s.weights_meta->>'fitted_at')::timestamptz at time zone 'Asia/Taipei')"
+               + " = date_trunc('month', now() at time zone 'Asia/Taipei'));")
         results.append({"user_id": m["user_id"], "owner": bool(m.get("owner")), "reviews": m["reviews"], "accept": accept, **meta,
                         "weights": weights, "sql": sql if accept else None})
     return results
 
 
 if __name__ == "__main__":
-    json.dump(run(json.load(sys.stdin)), sys.stdout, ensure_ascii=False, indent=2)
+    json.dump(run(json.load(sys.stdin)), sys.stdout, ensure_ascii=False, indent=2, allow_nan=False)
     print()

@@ -18,20 +18,46 @@ export const ready = () => !!sb;
 // Refreshes an expired session if the network allows; null when signed out.
 export const currentSession = async () => (await sb.auth.getSession()).data.session;
 
+// Read through PostgREST's row ceiling. Count and unique keys catch partial or shifted pages.
+export async function allRows(query, key, size = 500) {
+  const rows = [], ids = new Set();
+  let total;
+  do {
+    const result = await query().order(key).range(rows.length, rows.length + size - 1);
+    const page = must(result);
+    total ??= result.count;
+    if (!Number.isInteger(total) || result.count !== total || (!page.length && rows.length < total))
+      throw new Error('資料筆數已變動，請重新整理');
+    for (const row of page) {
+      if (row[key] == null || ids.has(row[key])) throw new Error('資料缺少識別碼或重複');
+      ids.add(row[key]);
+      rows.push(row);
+    }
+  } while (rows.length < total);
+  if (rows.length !== total) throw new Error('資料筆數不一致');
+  return rows;
+}
+
+const read = (table, key, fields = '*') =>
+  allRows(() => sb.from(table).select(fields, { count: 'exact' }), key);
+
 // Starts today's new words for the signed-in user (idempotent), then loads everything the app shows.
 export async function loadAll() {
   must(await sb.rpc('start_todays_words'));
   const plan = must(await sb.rpc('today_plan'));
   const [words, cards, days, requests, feedback, settings] = await Promise.all([
-    sb.from('words').select('*'),
-    sb.from('my_cards').select('*'),
+    read('words', 'id'),
+    read('my_cards', 'word_id'),
     sb.from('days').select('*').order('date', { ascending: false }).limit(30),
-    sb.from('word_requests').select('*').order('created_at', { ascending: false }),
-    sb.from('word_feedback').select('word_id,kind'),
+    read('word_requests', 'id'),
+    read('word_feedback', 'word_id', 'word_id,kind'),
     sb.from('user_settings').select('*').maybeSingle(),
   ]);
-  return { plan, words: must(words), cards: must(cards), days: must(days), requests: must(requests),
-    feedback: must(feedback), settings: must(settings) };
+  const lessons = must(days);
+  const ids = new Set(words.map(w => w.id));
+  if (cards.some(c => !ids.has(c.word_id)) || lessons.some(d => !Array.isArray(d.new_words)
+    || d.new_words.some(id => !ids.has(id)))) throw new Error('教材不完整，請重新整理');
+  return { plan, words, cards, days: lessons, requests, feedback, settings: must(settings) };
 }
 
 // Today's intake: extra words on top of the automatic amount, or skip today (R11). Returns the new plan.
@@ -80,15 +106,9 @@ export const saveSettings = async ({ retention = null, dailyNewMax = null, revie
 // Every row the member owns, for export (R31). The event log is read in pages because the API caps a
 // response at 1000 rows.
 export async function exportData() {
-  const log = [];
-  for (let from = 0; ; from += 1000) {
-    const page = must(await sb.from('review_log')
-      .select('id,word_id,kind,grade,hinted,reviewed_at,day,elapsed_days,retrievability,stability_after,difficulty_after')
-      .order('reviewed_at').order('id').range(from, from + 999));
-    log.push(...page);
-    if (page.length < 1000) break;
-  }
-  return log;
+  const log = await read('review_log', 'id',
+    'id,word_id,kind,grade,hinted,reviewed_at,day,elapsed_days,retrievability,stability_after,difficulty_after,seq');
+  return log.sort((a, b) => Date.parse(a.reviewed_at) - Date.parse(b.reviewed_at) || a.seq - b.seq);
 }
 
 // Whether this account may read the AI research pages (research.html); only used to show the nav link.

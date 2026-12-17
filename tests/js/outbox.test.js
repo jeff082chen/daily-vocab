@@ -74,3 +74,23 @@ test('applyEvent mirrors the server closely enough to work offline', () => {
   assert.equal(applyEvent(card, { kind: 'archive' }, '2026-12-09').archived, true);
   assert.equal(card.archived, undefined);      // the original is not changed
 });
+
+test('stale tabs merge additions and acknowledgements, failed writes do not advance', async () => {
+  const s = memStore();
+  s.update = async (key, fn) => {
+    const rows = fn(s.m.get(key));
+    await s.set(key, rows);
+    return rows;
+  };
+  const a = await new Outbox(s, 'k').load(), b = await new Outbox(s, 'k').load();
+  await a.add(ev('a'));
+  await b.add(ev('b'));
+  await a.remove('a');
+  assert.deepEqual(s.m.get('k').map(e => e.id), ['b']);
+  assert.equal(await b.remove('a'), false);
+  s.update = async () => { throw Error('quota'); };
+  await assert.rejects(b.add(ev('c')));
+  await assert.rejects(b.flush(async () => true));
+  assert.equal(b.size, 1);
+  assert.equal(isPermanent({code:'42501'}), false);
+});

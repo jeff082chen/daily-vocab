@@ -1,6 +1,6 @@
 // Service worker: keeps the app shell available offline (N2). Data is not cached here; the page keeps its
 // own copy of the member's data in IndexedDB. Supabase requests pass straight through.
-const VERSION = 'vocab-2026-12-15-fresh';
+const VERSION = 'vocab-2026-12-17-review';
 const SHELL = [
   './', 'index.html', 'manifest.webmanifest', 'icon.svg', 'favicon-32.png', 'apple-touch-icon.png',
   'icon-192.png', 'icon-512.png', 'icon-maskable-512.png',
@@ -25,7 +25,7 @@ self.addEventListener('install', (e) => {
 
 self.addEventListener('activate', (e) => {
   e.waitUntil(caches.keys()
-    .then((keys) => Promise.all(keys.filter((k) => k !== VERSION).map((k) => caches.delete(k))))
+    .then((keys) => Promise.all(keys.filter((k) => k.startsWith('vocab-') && k !== VERSION).map((k) => caches.delete(k))))
     .then(() => self.clients.claim()));
 });
 
@@ -66,6 +66,6 @@ self.addEventListener('fetch', (e) => {
   const req = e.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
-  if (url.origin === self.location.origin) e.respondWith(networkFirst(req));
+  if (url.origin === self.location.origin && url.href.startsWith(self.registration.scope)) e.respondWith(networkFirst(req));
   else if (CACHE_FIRST.test(req.url)) e.respondWith(cacheFirst(req));
 });

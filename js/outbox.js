@@ -7,7 +7,7 @@
 export function isPermanent(err) {
   const code = err && typeof err.code === 'string' ? err.code : '';
   if (!/^[0-9A-Z]{5}$/.test(code)) return false;                 // no SQLSTATE: network, PostgREST, auth
-  return !/^(08|40|53|57)/.test(code);                            // connection, rollback, resources, shutdown
+  return /^(22|23|P0001)/.test(code); // data, constraints or explicit application errors
 }
 
 export class Outbox {
@@ -21,24 +21,37 @@ export class Outbox {
   }
 
   async load() { this.items = (await this.store.get(this.key)) || []; return this; }
-  save() { return this.store.set(this.key, this.items); }
+  async change(fn) {
+    if (this.store.update) {
+      this.items = await this.store.update(this.key, (rows = []) => fn(rows));
+    } else {
+      const next = fn(this.items);
+      await this.store.set(this.key, next);
+      this.items = next;
+    }
+  }
+  drop(id) { return this.change(rows => rows.filter(e => e.id !== id)); }
   get size() { return this.items.length; }
   has(id) { return this.items.some((e) => e.id === id); }
 
-  async add(ev) { this.items.push(ev); await this.save(); }
+  async add(ev) { await this.change(rows => [...rows, ev]); }
 
   // Takes an event back before it is sent. Returns false if it is not queued or is being sent right now.
   async remove(id) {
     if (this.inflight === id || !this.has(id)) return false;
-    this.items = this.items.filter((e) => e.id !== id);
-    await this.save();
-    return true;
+    let removed = false;
+    await this.change(rows => {
+      removed = rows.some(e => e.id === id);
+      return rows.filter(e => e.id !== id);
+    });
+    return removed;
   }
 
   // Sends queued events one at a time, oldest first. Stops at the first retryable failure.
   // send(ev) resolves with the server's answer or throws. Returns { sent, rejected, left }.
   flush(send, { onSent = () => {}, onRejected = () => {} } = {}) {
     if (this.running) return this.running;
+    if (!this.size) return Promise.resolve({ sent: 0, rejected: 0, left: 0 });
     this.running = (async () => {
       let sent = 0, rejected = 0;
       try {
@@ -46,17 +59,19 @@ export class Outbox {
           const ev = this.items[0];
           this.inflight = ev.id;
           try {
-            const res = await send(ev);
-            this.items = this.items.filter((e) => e.id !== ev.id);
-            await this.save();
+            let res;
+            try { res = await send(ev); }
+            catch (err) {
+              if (!isPermanent(err)) break;
+              await this.drop(ev.id);
+              rejected++;
+              onRejected(ev, err);
+              continue;
+            }
+            // If local storage fails after the server accepted an id, retrying that id is safe.
+            await this.drop(ev.id);
             sent++;
             onSent(ev, res);
-          } catch (err) {
-            if (!isPermanent(err)) break;
-            this.items = this.items.filter((e) => e.id !== ev.id);
-            await this.save();
-            rejected++;
-            onRejected(ev, err);
           } finally {
             this.inflight = null;
           }

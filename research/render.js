@@ -131,7 +131,7 @@ export function archiveCard(r) {
     card.append(tags);
   }
   if (r.report_date) {
-    const a = node('a', '閱讀 ' + r.report_date + ' 週報', 'more');
+    const a = node('a', '閱讀 ' + r.report_date + ' 摘要', 'more');
     a.href = reportHref(r.report_date);
     card.append(a);
   }

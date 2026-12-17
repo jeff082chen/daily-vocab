@@ -152,6 +152,67 @@ table.calib tr.few td{color:var(--mute)}table.calib tr.sum td{font-weight:700}
 [hidden]{display:none!important}
 @media(max-width:600px){.tabs{width:100%}.figs{grid-template-columns:repeat(3,minmax(0,1fr))}.fig.due{grid-column:1/-1}table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:6em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:5.5em;margin-inline-start:-6em;white-space:normal;color:var(--mute);font:13px Manrope,sans-serif}.stack td:empty{display:none}.stack tr.det{display:block}.stack tr.det td{padding:12px}.stack tr.det td::before{display:none}}
 @media(prefers-reduced-motion:no-preference){.bar i{transition:width .3s}}
+/* Review and reading share a narrow text measure, with a compact mobile header. */
+:root{--paper:light-dark(#f7f7f3,#111519);--edge:light-dark(#d9dcd8,#343c45)}
+body{background:var(--paper);overflow-wrap:anywhere}
+header.band{padding-top:clamp(18px,3vw,36px)}
+h1{font-size:clamp(24px,4vw,34px);letter-spacing:-.035em}
+h1:before{content:"";display:inline-block;width:.22em;height:.9em;margin-right:.35em;background:var(--hi);vertical-align:-.02em}
+.sub{font-size:13px;letter-spacing:.045em}
+nav a{border:none;border-radius:9px}
+.fig,.review,.card,.login,.panel,.addw{background:var(--bg);border-color:var(--edge)}
+.fig{padding:12px 18px;font-variant-numeric:tabular-nums}
+.fig b{font-size:28px}
+.review{padding:clamp(18px,3vw,34px) clamp(18px,5vw,64px);min-height:0;gap:12px;box-shadow:0 8px 24px #18230e07;scroll-margin:12px}
+.review .meta,.review .def,.review .nu,.review .ex{max-width:46rem;margin:0}
+.review .hw{font-size:clamp(38px,6vw,62px)}
+.review .zh{font-size:22px}
+.review .bar{background:var(--edge);height:5px}.bar i{background:var(--hi)}
+.review .btns{display:grid;grid-auto-flow:column;grid-auto-columns:1fr}
+.review .btns button{padding:12px 4px;min-height:50px}
+.review .done{padding:12px 0}.done b{font:700 23px/1.4 "Noto Sans TC",sans-serif}
+.help{font-size:14px;margin:0}.help summary{width:fit-content}
+summary:before{content:"＋";margin-right:.4em}details[open]>summary:before{content:"−"}
+#v-today>.band:first-child{padding-bottom:16px}
+.tabs{margin-bottom:14px;background:var(--line)}.days{margin-bottom:6px}
+.lesson-nav,.bank-nav{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin:4px 0 12px}
+.lesson-nav h3{margin:0}.lesson-nav a,.done a{display:inline-flex;align-items:center;min-height:44px;color:var(--ink);font-size:15px;text-underline-offset:4px}
+#intake:not(:empty){margin:6px 0 18px;padding:0 0 12px;border-bottom:1px solid var(--edge)}
+#intake .tight{margin:8px 0}#intake .tight button,.bank-nav button{font-size:14px;padding:7px 12px}
+.bank-nav{font-size:14px;color:var(--mute)}.bank-nav:empty{display:none}
+.bank-nav div{display:flex;gap:8px}button:disabled{opacity:.5;cursor:default}
+.card.known{opacity:1;border-top:3px solid var(--ok)}
+.card .acts{margin-top:auto;border-top:1px solid var(--line);padding-top:10px}
+.card .acts button{font-size:14px}
+#passage-box:not(:empty){background:var(--bg);padding:clamp(18px,4vw,42px);border:1px solid var(--edge);border-radius:16px;scroll-margin:12px}
+.passage{line-height:1.85;font-size:21px}
+#s-calib{overflow-x:auto}.panel .meta{margin:4px 0}
+.ex p button.spk,.note button.spk{min-height:44px;min-width:44px}
+#toast{width:max-content;max-width:90vw;bottom:max(20px,env(safe-area-inset-bottom));pointer-events:none}
+:focus-visible{outline-color:light-dark(#715100,#ffd84a)!important}
+@media(max-width:700px){
+  .top{gap:12px}.sub{font-size:12px}nav{width:100%;gap:3px;justify-content:space-between;background:var(--bg);border:1px solid var(--edge);border-radius:12px;padding:3px}
+  nav a{padding:5px 6px;font-size:14px;flex:1 0 auto;justify-content:center}
+  .figs{grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;margin-top:12px}
+  .fig.due{grid-column:auto}.fig{text-align:center;padding:9px 0 6px;border-radius:9px}
+  .fig b{font-size:22px}.fig span{font-size:12px}
+  .review{gap:10px}.prog{font-size:12px;gap:3px}.review .btns{gap:6px}
+  .review .btns:has([data-g]){position:sticky;bottom:0;background:var(--bg);padding:10px 0 max(10px,env(safe-area-inset-bottom));box-shadow:0 -8px 10px var(--bg)}
+  .review .btns button{font-size:15px}.review .btns small{font-size:12px}
+  #v-today>.band:first-child{padding-top:6px!important;padding-bottom:8px}
+  .tabs button{padding:6px}.chips{flex-wrap:nowrap;overflow-x:auto;width:100%;padding-bottom:6px}.chips button{flex:none}
+  .tools{margin-bottom:8px}.addw{padding:14px;margin-bottom:14px}.addw .tools input{flex:1 1 140px}
+  .stack.bank,.stack.bank tbody{display:block}
+  .stack.bank tr.row{background:var(--bg);border:1px solid var(--edge);border-radius:12px;margin-bottom:8px;display:grid;grid-template-columns:1fr auto;gap:4px 10px;padding:12px}
+  .stack.bank tr.row td{border:0;padding:0;font-size:14px;white-space:normal}
+  .stack.bank tr.row td:before{display:none}
+  .stack.bank tr.row td.w{font-size:21px}
+  .stack.bank tr.row td:nth-child(2){grid-row:2;grid-column:1/-1}
+  .stack.bank tr.row td:nth-child(3){grid-row:1;grid-column:2;text-align:right}
+  .stack.bank tr.row td:nth-child(n+4){font-size:13px;color:var(--mute)}
+  .stack.bank tr.row td.d:before,.stack.bank tr.row td.n:before{content:attr(data-l) " ";display:inline;float:none;margin:0}
+  .stack.bank tr.det td{display:block;padding:0 0 10px;background:none}
+}
 </style></head><body>
 <header class="band" style="padding-bottom:8px"><div class="wrap">
   <div class="top">
@@ -175,8 +236,8 @@ table.calib tr.few td{color:var(--mute)}table.calib tr.sum td{font-weight:700}
 <main id="app" hidden>
 <section id="v-today">
   <div class="band" style="padding-top:20px"><div class="wrap">
-    <div class="review" id="review" aria-live="polite"></div>
-    <p class="note">快捷鍵：空白鍵顯示釋義，H 顯示例句提示，S 朗讀單字，1／2／3 分別為不記得、模糊、記得（看過例句時 3 也算模糊）。評分會決定下次複習日期（FSRS 演算法，按鈕上會顯示各選項的下次複習日）：不記得隔天再考，記得則間隔逐漸拉長；記憶穩定度達 21 天視為已掌握。</p>
+    <div class="review" tabindex="-1" id="review" aria-live="polite"></div>
+    <details class="help"><summary>快捷鍵與評分方式</summary><p class="note">空白鍵顯示釋義，H 顯示例句提示，S 朗讀單字，1／2／3 分別為不記得、模糊、記得（看過例句時 3 也算模糊）。評分會決定下次複習日期（FSRS 演算法，按鈕上會顯示各選項的下次複習日）：不記得隔天再考，記得則間隔逐漸拉長；記憶穩定度達 21 天視為已掌握。</p></details>
   </div></div>
   <div class="band" style="padding-top:0"><div class="wrap">
     <div class="tabs" role="tablist" aria-label="今日內容">
@@ -185,9 +246,10 @@ table.calib tr.few td{color:var(--mute)}table.calib tr.sum td{font-weight:700}
     </div>
     <div role="tabpanel" id="p-new" aria-labelledby="tab-new">
       <div class="days" id="days"></div>
-      <div class="grid" id="newwords"></div>
+      <div id="lesson-nav"></div>
       <div id="intake"></div>
-      <div id="passage-box"></div>
+      <div class="grid" id="newwords"></div>
+      <div id="passage-box" tabindex="-1"></div>
     </div>
     <div role="tabpanel" id="p-clinic" aria-labelledby="tab-clinic" hidden><div id="clinic"></div></div>
   </div></div>
@@ -198,7 +260,7 @@ table.calib tr.few td{color:var(--mute)}table.calib tr.sum td{font-weight:700}
     <form id="add-word" class="addw">
       <h2>加入生字</h2>
       <div class="tools">
-        <input id="aw-input" type="text" placeholder="英文單字或片語，例如 take stock" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="80" aria-label="英文單字或片語">
+        <input id="aw-input" type="text" placeholder="英文單字或片語" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="80" aria-label="英文單字或片語">
         <button type="submit" id="aw-submit" class="good">加入</button>
         <button type="button" id="aw-cancel" class="link" hidden>取消修改</button>
       </div>
@@ -210,10 +272,12 @@ table.calib tr.few td{color:var(--mute)}table.calib tr.sum td{font-weight:700}
       <p class="note">已有教材的字會立刻加入；新字由隔天早上的排程補齊教材，之後依複習量排入學習。</p>
     </form>
     <div class="tools">
-      <input id="q" type="search" placeholder="搜尋單字或中文釋義" autocomplete="off">
+      <input id="q" aria-label="搜尋單字或中文釋義" type="search" placeholder="搜尋單字或中文釋義" autocomplete="off">
       <div class="chips" id="chips"></div>
     </div>
-    <table class="stack"><thead><tr><th>單字</th><th>中文</th><th>狀態</th><th>下次複習</th><th style="text-align:right">忘記次數</th></tr></thead><tbody id="tb"></tbody></table>
+    <div id="bank-nav" class="bank-nav" role="status"></div>
+    <table class="stack bank"><thead><tr><th>單字</th><th>中文</th><th>狀態</th><th>下次複習</th><th style="text-align:right">忘記次數</th></tr></thead><tbody id="tb"></tbody></table>
+    <div id="bank-bottom" class="bank-nav"></div>
     <p class="empty" id="tb-empty" hidden>沒有符合的單字。</p>
   </div></div>
 </section>

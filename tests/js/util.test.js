@@ -23,3 +23,7 @@ test('safeUrl only lets https through', () => {
 test('uuid looks like a v4 uuid', () => {
   assert.match(uuid(), /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
 });
+
+test('rejects malformed URLs and embedded login details', () => {
+  for (const u of ['https://user:pass@example.org', 'https://[', 'https:///path', 'https://a\\b']) assert.equal(safeUrl(u), '');
+});

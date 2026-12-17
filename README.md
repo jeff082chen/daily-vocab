@@ -8,6 +8,12 @@
 - 需求：[`docs/requirements.md`](docs/requirements.md)；架構：[`docs/architecture.md`](docs/architecture.md)
 - 另有獨立的「AI 研究摘要」頁面（[`research.html`](research.html)、[`research-history.html`](research-history.html)），只開放給授權帳號閱讀，見下方說明
 
+## 學習與同步
+
+手機複習時，評分鍵會留在畫面下緣。可從教材日期直接跳到短文。每天共用教材固定五字，個人開始學習的字會依複習量、設定和待學佇列而不同。尚未讀到當期教材時會標明最近一期的日期。單字庫先搜尋或篩選全部資料，再每 50 筆顯示一頁。
+
+評分須先存入 IndexedDB。裝置拒絕寫入時會提示並留在原卡。待同步事件會在恢復連線、重新開啟或連線期間定時重試。完成同步後才能匯出或登出。不要在尚有未同步紀錄時清除網站資料。
+
 ## 開發與測試
 
 ```
@@ -23,16 +29,16 @@ pip install -r scripts/requirements-fsrs.txt && python -m unittest discover test
 
 每天 06:51（台北時間）由 ChatGPT 的排程任務「Daily Vocab 每日教材」執行：選 5 個新單字、透過資料庫函式寫入 Supabase、補齊使用者自己加的字、製作頑固字特訓教材，並推播通知。
 
-原始教材規格保留於 [`schedule/prompt.md`](schedule/prompt.md)；ChatGPT 每日排程的完整執行指示存於 [`schedule/chatgpt-daily.md`](schedule/chatgpt-daily.md)，包含 2026-12-14 修正的 Dry-run 結果解析、正式發布及獨立資料庫核對流程。後續修改應同步維護 repo 與實際排程設定。
+教材規格見 [`schedule/prompt.md`](schedule/prompt.md)；ChatGPT 每日排程的完整執行指示存於 [`schedule/chatgpt-daily.md`](schedule/chatgpt-daily.md)，選字先比對既有詞與來源，試寫通過後正式發布，再獨立核對當日課程與五張字卡。執行結束不代表發布成功。後續修改應同步維護 repo 與實際排程設定。
 
-每月 1 日 03:17（台北時間）另有排程「每月 FSRS 個人參數擬合」，為評分紀錄達 400 筆的使用者擬合個人參數，指示在 [`schedule/optimizer.md`](schedule/optimizer.md)。
+每月 1 日 03:17（台北時間）另有排程「Daily Vocab FSRS 參數擬合」，為有效訓練樣本達 400 筆的使用者擬合個人參數，指示在 [`schedule/optimizer.md`](schedule/optimizer.md)。
 
-每5天一次，06:57（台北時間）由 ChatGPT 的排程「AI 研究與應用摘要」產生 AI 研究摘要，指示在 [`schedule/ai-research.md`](schedule/ai-research.md)，同樣以 repo 為正式版本，合併後再同步到 ChatGPT 的排程設定。三個排程各自獨立：彼此不呼叫、不共用資料表，其中一個失敗不影響其他兩個。
+每5天一次，06:57（台北時間）由 ChatGPT 的排程「AI 研究與應用摘要」產生 AI 研究摘要，指示在 [`schedule/ai-research.md`](schedule/ai-research.md)，同樣以 repo 為正式版本，合併後再同步到 ChatGPT 的排程設定。三個排程各自獨立：彼此不呼叫，單字與擬合共用學習資料，研究摘要獨立存放，其中一個失敗不影響其他兩個。
 
 | 排程 | 平台與時間（台北） | 指示 | 寫入 |
 | --- | --- | --- | --- |
 | Daily Vocab 每日教材 | ChatGPT，每天 06:51 | `schedule/chatgpt-daily.md`（教材規格：`schedule/prompt.md`） | `private.publish_day` 等單字函式 |
-| 每月 FSRS 個人參數擬合 | Claude，每月 1 日 03:17 | `schedule/optimizer.md` | `private.set_user_weights` |
+| Daily Vocab FSRS 參數擬合 | ChatGPT，每月 1 日 03:17 | `schedule/optimizer.md` | `private.set_user_weights` |
 | AI 研究與應用摘要 | ChatGPT，每5天一次，06:57 | `schedule/ai-research.md` | `ai_research.save_report` |
 
 ## AI 研究摘要

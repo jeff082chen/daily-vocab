@@ -58,5 +58,27 @@ class FitTest(unittest.TestCase):
         self.assertEqual(fit_fsrs.run({"eligible": [], "below": []}), [])
 
 
+
+class GuardTest(unittest.TestCase):
+    def setUp(self):
+        self.member = {"user_id": "00000000-0000-0000-0000-000000000001", "reviews": 400,
+                       "current_weights": list(F.DEFAULT_PARAMETERS), "cards": [[[3, 0], [2, 4]]] * 400}
+
+    def test_partial_or_bad_data_cannot_produce_sql(self):
+        for field, value in (("reviews", 401), ("current_weights", [float("nan")] * 21),
+                             ("cards", [[[3, 0], [1, -1]]] * 400), ("cards", [[[2, 0]] * 401])):
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                fit_fsrs.run({"eligible": [{**self.member, field: value}]})
+
+    def test_rounded_tie_skips_final_fit(self):
+        from unittest.mock import patch
+        scores = [{"log_loss": x, "rmse_bins": 0.1} for x in (0.19999999, 0.2)]
+        with patch.object(fit_fsrs, "cross_validate", return_value=scores), patch.object(fit_fsrs, "fit") as fit:
+            result, = fit_fsrs.run({"eligible": [self.member]})
+            fit.assert_not_called()
+            self.assertFalse(result["accept"])
+            self.assertIsNone(result["sql"])
+
+
 if __name__ == "__main__":
     unittest.main()

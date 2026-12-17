@@ -8,8 +8,8 @@
 | --- | --- | --- |
 | 網頁 | `index.html`、`js/*.js`、`sw.js`、`manifest.webmanifest`（GitHub Pages，無 build，可安裝的 PWA） | 登入、複習與評分、閱讀每日教材、單字庫、設定、離線使用 |
 | 資料庫 | Supabase Postgres，`supabase/migrations/` | 教材目錄、每人的評分紀錄與排程狀態、FSRS 計算、權限 |
-| 參數擬合 | Claude 每月排程「每月 FSRS 個人參數擬合」，指示在 `schedule/optimizer.md`，程式在 `scripts/fit_fsrs.py` | 每月 1 日用官方 optimizer 擬合個人參數（R36） |
-| 排程任務 | Claude 排程「每日英文單字學習（Supabase）」，指示在 `schedule/prompt.md` | 每天 06:51 選字、寫教材、補齊使用者加的字、製作頑固字特訓、通知 Jeffrey |
+| 參數擬合 | ChatGPT 每月排程「Daily Vocab FSRS 參數擬合」，指示在 `schedule/optimizer.md`，程式在 `scripts/fit_fsrs.py` | 每月 1 日用官方 optimizer 擬合個人參數（R36） |
+| 排程任務 | ChatGPT 排程「Daily Vocab 每日教材」，指示在 `schedule/chatgpt-daily.md`，教材規格見 `schedule/prompt.md` | 每天 06:51 選字、寫教材、補齊使用者加的字、製作頑固字特訓、通知 Jeffrey |
 | AI 研究摘要（獨立子系統） | `research.html`、`research-history.html`、`research/*`；資料在 `ai_research` schema；ChatGPT 排程「AI 研究與應用摘要」，指示在 `schedule/ai-research.md` | 每5天一次，06:57 整理 AI 研究與應用動態並存檔；網頁供授權帳號唯讀閱讀（見最後一節） |
 
 ## 資料模型（D1：共享教材、個人進度）
@@ -102,10 +102,12 @@
 ## 離線與同步（N2）
 
 - **App shell**：`sw.js` 在安裝時快取頁面、所有 `js/` 模組、圖示與固定版本的 supabase-js。自己網域的檔案採 network-first（三秒內沒回應就用快取），所以部署後一連線就會拿到新版；CDN 與字型採 cache-first。Supabase API 不經過 service worker。新增 `js/` 檔案時要同步加進 `sw.js` 的 `SHELL`，`tests/js/sw.test.js` 會檢查。
+- **讀取與顯示**：`js/api.js` 依唯一鍵排序，按實際回傳數繼續取下一頁（每頁請求 500 筆），比對 exact count 與唯一鍵，拒絕截斷的資料。每日教材只取最近 30 期。單字庫在完整篩選後分頁。切換帳號會重設畫面及表單，過期載入結果不再套用。
 - **資料副本**：每次成功載入後，把整份資料存在 IndexedDB（`js/store.js`，鍵為 `snap:<user id>`）。下次開啟時先顯示副本再向伺服器更新；讀取失敗時繼續使用副本，頁首會標示「離線中」與副本的時間。
-- **事件佇列**（`js/outbox.js`）：評分、本來就會、封存等事件先寫入 IndexedDB 的佇列（`outbox:<user id>`），畫面立即依事件更新（`applyEvent`，下次複習日取自伺服器先算好的 `preview`），再依序送出 `record_event`。網路或登入問題時保留並稍後重送；伺服器明確拒絕（有 SQLSTATE 的錯誤，連線類除外）則略過並提示。事件 id 在用戶端產生、伺服器 `on conflict do nothing`，重送不會重複計算；伺服器依 `reviewed_at` 重播，多裝置的事件交錯時結果與時間順序一致。
+- **事件佇列**（`js/outbox.js`）：評分、本來就會、封存等事件先寫入 IndexedDB 的佇列（`outbox:<user id>`），畫面立即依事件更新（`applyEvent`，下次複習日取自伺服器先算好的 `preview`），再依序送出 `record_event`。網路或登入問題時保留並稍後重送；伺服器明確拒絕（SQLSTATE 22、23 類及 P0001）則略過並提示。事件 id 在用戶端產生、伺服器 `on conflict do nothing`，重送不會重複計算；伺服器依 `reviewed_at` 重播，多裝置的事件交錯時結果與時間順序一致。
 - **復原**：事件還在佇列時直接移除；已同步的事件要連線才能用 `undo_event` 刪除。
-- **登入狀態**：離線且 access token 過期時，supabase-js 回報沒有 session；若這台裝置有上次使用者的副本，就以離線模式開啟並繼續記錄，恢復連線後重新取得 session 再同步。佇列還有資料時不能登出；登出會刪除這台裝置的副本與佇列。
+- **裝置一致性**：事件增加與移除使用 IndexedDB 單一讀寫交易，避免兩個分頁以舊副本相互覆蓋。事件寫入失敗時保留原卡，伺服器確認後更新副本內的卡片。頁面存活時每分鐘檢查是否有待重送的事件。封存、復原及重新載入會重新核對到期清單。
+- **登入狀態**：離線且 access token 過期時，supabase-js 回報沒有 session；若這台裝置有上次使用者的副本，就以離線模式開啟並繼續記錄，恢復連線後重新取得 session 再同步。佇列還有資料時不能登出；登出會刪除這台裝置的副本，不主動刪除其他分頁可能剛建立的事件。
 - 需要伺服器運算的操作（加字、回饋、調整新字數量、設定、匯出）在離線時會提示需要連線。
 
 ## 閱讀與朗讀（R39、R40）
@@ -116,7 +118,7 @@
 ## 個人參數與校準（R36、R37）
 
 - **訓練資料**：`private.fsrs_training_data(min_reviews = 400)` 依使用者輸出每張卡的評分序列 `[評分, 距上次評分的天數]`。評分 1、2、3 對應 FSRS 的 Again、Hard、Good（本 app 沒有 Easy；看過提示的「記得」已存成 Hard）。有「本來就會」事件的卡片不納入，因為該事件直接設定長期記憶狀態，前後的評分不符合模型。訓練項目數 = 每張卡第一次之後的評分數。
-- **擬合**（`scripts/fit_fsrs.py`，套件版本固定在 `scripts/requirements-fsrs.txt`）：用 fsrs-rs 的 `compute_parameters`。是否換用由 5-fold（依卡片切分）交叉驗證決定：每一折以其他卡片擬合，再把擬合結果與目前參數放在同一批未參與擬合的評分上比較 log loss。只有擬合程序的平均 log loss 較低才採用；採用的參數以全部資料重新擬合。依卡片切分避免同一張卡後面的評分洩漏到訓練資料。
+- **擬合**（`scripts/fit_fsrs.py`，套件版本固定在 `scripts/requirements-fsrs.txt`）：用 fsrs-rs 的 `compute_parameters`。是否換用由 5-fold（依卡片切分）交叉驗證決定：每一折以其他卡片擬合，再把擬合結果與目前參數放在同一批未參與擬合的評分上比較 log loss。每折必須有有效樣本且指標有限，僅在寫入精度（六位小數）下平均 log loss 嚴格較低才採用；採用的參數以全部資料重新擬合。依卡片切分避免同卡跨折。既有個人參數可能見過部分歷史，不能當成完全獨立的前瞻測試。腳本輸出的 SQL 以原權重與台北當月擬合時間作條件，零列代表跳過。
 - **寫入**：`private.set_user_weights(uid, w, meta)` 檢查 21 個參數都在 FSRS-6 的範圍內（同 ts-fsrs 的 `FSRS6ParameterBounds`），並要求 `meta.log_loss < meta.log_loss_baseline`；`w = null` 回到預設參數。寫入後 `user_settings` 的 trigger 會重播該使用者全部卡片。擬合紀錄存在 `user_settings.weights_meta`，設定頁顯示目前用哪一組參數。
 - **PL/pgSQL 實作的正確性**：`tests/fixtures/fsrs_vectors.json` 除了預設參數，也有一組非預設參數（含不同 decay）的 300 條序列，確認個人參數下的計算仍與 ts-fsrs 一致。
 - **校準**（`my_calibration()`）：把有預測值的評分（隔天以上的複習）依當時預測的可提取率分成 7 組，回傳每組次數、平均預測與實際記得的比例（評為模糊或記得）。預測值由重播寫回 `review_log`，所以永遠是以目前使用的參數計算。樣本少於 20 的組在頁面上以灰色標示。
@@ -128,7 +130,7 @@
 - `python -m unittest discover tests/py`：以模擬的評分紀錄驗證擬合程式（需先安裝 `scripts/requirements-fsrs.txt`）。
 - GitHub Actions（`.github/workflows/test.yml`）在每個 PR 執行以上三組測試。
 - 瀏覽器流程（離線重新整理、恢復連線後同步、設定、匯出、短文點字、朗讀）以 Playwright 搭配模擬的 Supabase 手動驗證，尚未納入 CI。
-- AI 研究摘要的瀏覽器流程（登入、空資料、完整週報、歷史搜尋與分頁、惡意內容、權限隔離、離線、跨分頁登出）同樣以 Playwright 手動驗證：模擬的 Supabase API 把每個請求轉成本機測試資料庫上以 `authenticated`／`anon` 角色執行的 SQL，所以權限與 RLS 是真實的；尚未納入 CI。
+- AI 研究摘要的瀏覽器流程（登入、空資料、完整摘要、歷史搜尋與分頁、惡意內容、權限隔離、離線、跨分頁登出）同樣以 Playwright 手動驗證：模擬的 Supabase API 把每個請求轉成本機測試資料庫上以 `authenticated`／`anon` 角色執行的 SQL，所以權限與 RLS 是真實的；尚未納入 CI。
 
 ## AI 研究摘要（獨立子系統）
 
@@ -138,7 +140,7 @@
 | --- | --- | --- |
 | 頁面與程式 | `index.html`、`js/*` | `research.html`、`research-history.html`、`research/app.js`（進入點）、`model.js`（純函式）、`render.js`（DOM）、`style.css` |
 | 資料 | `public` 與 `private` schema | `ai_research` schema |
-| 排程 | Claude（每日選字、每月擬合） | ChatGPT（每5天一次，06:57），指示 `schedule/ai-research.md` |
+| 排程 | ChatGPT（每日選字、每月擬合） | ChatGPT（每5天一次，06:57），指示 `schedule/ai-research.md` |
 | 離線 | IndexedDB 副本與事件佇列 | 不在裝置上保存內容，離線時提示需要連線 |
 
 研究頁只 import `js/config.js`（Supabase 網址與 publishable key），不載入 `js/app.js`，也不呼叫任何單字 RPC、IndexedDB、事件佇列或快捷鍵。單字本這邊唯一的改動是頁首多一個預設隱藏的「AI 研究摘要」連結：每次成功載入單字資料後呼叫 `research_access()`，結果為 true 才顯示；這個呼叫失敗時直接忽略，不影響載入與同步。
@@ -172,7 +174,7 @@ migration：`20261210114745_create_ai_research_digest.sql`（結構與存檔函�
 
 ### 維護注意事項
 
-- 修改週報 prompt：先改 `schedule/ai-research.md`，合併後同步到 ChatGPT 的排程設定。輸出的 JSON 欄位須與 `save_report` 一致。
+- 修改摘要 prompt：先改 `schedule/ai-research.md`，合併後同步到 ChatGPT 的排程設定。輸出的 JSON 欄位須與 `save_report` 一致。
 - 變更 `ai_research` 結構或 RPC：新增 migration 並補 `tests/db/research.test.sql`，不要修改已套用的 migration。新增 RPC 時記得 `revoke ... from public, anon, authenticated, service_role` 再只 grant 給 `authenticated`，因為 Supabase 預設會把 `public` schema 中新函式的執行權給所有角色。
 - 新增 `research/` 檔案時要加進 `sw.js` 的 `SHELL`（`tests/js/research.test.js` 會檢查），並更新 `VERSION`。
 - `supabase/data/ai_research_claude_archive.sql` 是已在正式環境執行過的一次性匯入，重跑時會略過已存在的日期。
