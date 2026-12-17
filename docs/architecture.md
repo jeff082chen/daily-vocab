@@ -6,7 +6,7 @@
 
 | 元件 | 位置 | 職責 |
 | --- | --- | --- |
-| 網頁 | `index.html`、`base.css`、`desk.css`、`theme.js`、`assets/`、`js/*.js`、`sw.js`、`manifest.webmanifest`（GitHub Pages，無 build，可安裝的 PWA） | 登入、複習與評分、閱讀每日教材、單字庫、設定、離線使用 |
+| 網頁 | `index.html`、`base.css`、`desk.css`、`companions.css`、`theme.js`、`assets/`、`js/*.js`、`sw.js`、`manifest.webmanifest`（GitHub Pages，無 build，可安裝的 PWA） | 登入、複習與評分、閱讀每日教材、單字庫、設定、離線使用 |
 | 資料庫 | Supabase Postgres，`supabase/migrations/` | 教材目錄、每人的評分紀錄與排程狀態、FSRS 計算、權限 |
 | 參數擬合 | ChatGPT 每月排程「Daily Vocab FSRS 參數擬合」，指示在 `schedule/optimizer.md`，程式在 `scripts/fit_fsrs.py` | 每月 1 日用官方 optimizer 擬合個人參數（R36） |
 | 排程任務 | ChatGPT 排程「Daily Vocab 每日教材」，指示在 `schedule/chatgpt-daily.md`，教材規格見 `schedule/prompt.md` | 每天 06:51 選字、寫教材、補齊使用者加的字、製作頑固字特訓、通知 Jeffrey |
@@ -105,9 +105,25 @@
 
 `base.css` 與 `theme.js` 共用於單字本和研究頁。`desk.css` 只用於單字本。`vocab:theme` 與 `vocab:font` 是裝置層級的顯示偏好，不含帳號或學習內容。專注模式、短文練習與遮義狀態留在記憶體，切換帳號時清除。
 
+### 學習夥伴（R41）
+
+`js/companions.js` 只使用 `js/edition.js` 對應的七個主題鍵選取本機插畫與導讀。首頁取最新一期，閱讀頁取選定的一期。未知主題回到預設畫面。`vocab:companion` 記錄裝置偏好（`off`、預設 `quiet`、`light`、`full`），`vocab:greeted` 只記上次招呼的台北日期。角色問答是靜態文字，無遠端推論、評分或資料庫寫入。
+
+每個主題在 `assets/editors/` 下有兩個 WebP。`<topic>-scene.webp` 上下排列日夜背景。`<topic>.webp` 依序放打招呼、專注、思考、開心、招牌動作、沮喪。`companions.css` 依原始畫布座標和個別輪廓裁切，換圖時也要檢查分界、髮尾、手與道具。動作由頁面事件切換，沒有定時播放。
+
+| 觸發 | 角色反應 |
+| --- | --- |
+| 當天首次進入有角色的首頁 | 打招呼 |
+| 日常複習與閱讀 | 專注 |
+| 例句提示、挖空練習 | 思考 |
+| 完成一輪複習、揭曉最後一格 | 開心 |
+| 查字、點角色或開啟主題導讀 | 招牌動作 |
+| 在七人編輯部選取沮喪 | 顯示角色的小插曲，與評分無關 |
+
 ## 離線與同步（N2）
 
-- **App shell**：`sw.js` 在安裝時快取頁面、所有 `js/` 模組、樣式、主題程式、日夜插畫、圖示與固定版本的 supabase-js。自己網域的檔案採 network-first（三秒內沒回應就用快取），所以部署後一連線就會拿到新版；CDN 與字型採 cache-first。Supabase API 不經過 service worker。新增 `js/` 檔案時要同步加進 `sw.js` 的 `SHELL`，`tests/js/sw.test.js` 會檢查。
+- **App shell**：`sw.js` 在安裝時快取頁面、所有 `js/` 模組、樣式、主題程式、預設日夜插畫、圖示與固定版本的 supabase-js。除學習夥伴圖片外，站內檔案採 network-first（三秒內沒回應就用快取），所以部署後一連線就會拿到新版；CDN 與字型採 cache-first。Supabase API 不經過 service worker。新增 `js/` 檔案時要同步加進 `sw.js` 的 `SHELL`，`tests/js/sw.test.js` 會檢查。
+- **學習夥伴圖片** 隨選載入，使用版本化的 cache-first。第一次啟用 service worker 時，若目前已顯示主題，補存該期的場景與啟用中的角色。關閉角色只抓場景，主動預覽才會載入其他編輯。離線時未快取的插畫可能缺席。更新圖片須一起更新 `sw.js` 的 `VERSION`。
 - **讀取與顯示**：`js/api.js` 依唯一鍵排序，按實際回傳數繼續取下一頁（每頁請求 500 筆），比對 exact count 與唯一鍵，拒絕截斷的資料。每日教材只取最近 30 期。單字庫在完整篩選後分頁。切換帳號會重設畫面及表單，過期載入結果不再套用。
 - **資料副本**：每次成功載入後，把整份資料存在 IndexedDB（`js/store.js`，鍵為 `snap:<user id>`）。下次開啟時先顯示副本再向伺服器更新；讀取失敗時繼續使用副本，頁首會標示「離線中」與副本的時間。
 - **事件佇列**（`js/outbox.js`）：評分、本來就會、封存等事件先寫入 IndexedDB 的佇列（`outbox:<user id>`），畫面立即依事件更新（`applyEvent`，下次複習日取自伺服器先算好的 `preview`），再依序送出 `record_event`。網路或登入問題時保留並稍後重送；伺服器明確拒絕（SQLSTATE 22、23 類及 P0001）則略過並提示。事件 id 在用戶端產生、伺服器 `on conflict do nothing`，重送不會重複計算；伺服器依 `reviewed_at` 重播，多裝置的事件交錯時結果與時間順序一致。
@@ -132,11 +148,11 @@
 
 ## 測試
 
-- `npm test`：前端純邏輯（日期、佇列、單字庫篩選、HTML 跳脫、事件佇列與離線套用、詞形比對、service worker 快取清單），以及研究頁的 Markdown 渲染安全性、連結過濾、分頁與模組隔離。
+- `npm test`：前端純邏輯（日期、佇列、單字庫篩選、HTML 跳脫、事件佇列與離線套用、詞形比對、學習夥伴主題與動作、service worker 快取清單），以及研究頁的 Markdown 渲染安全性、連結過濾、分頁與模組隔離。
 - `npm run test:db`（`scripts/test-db.sh`）：建立暫時資料庫，依序套用 Supabase stub、v1 基準 schema、v1 測試資料與後續 migration，然後執行 `tests/db/*.test.sql`：FSRS 向量比對、遷移結果、重播與復原、RLS 隔離、排程函式、第二階段的新字攝取、自行加字、回饋與來源規範，第三階段的設定權限，第四階段的訓練資料、個人參數寫入與校準，以及 AI 研究摘要的存檔函式、讀者權限與 RPC（`research.test.sql`）和歷史資料匯入（`research_import.test.sql`）。需要 Postgres 與 superuser（`PGHOST`、`PGUSER` 等環境變數）。
 - `python -m unittest discover tests/py`：以模擬的評分紀錄驗證擬合程式（需先安裝 `scripts/requirements-fsrs.txt`）。
 - GitHub Actions（`.github/workflows/test.yml`）在每個 PR 與推送到 main 時執行以上三組測試。
-- `tests/browser/study.py` 使用 Playwright、合成教材與模擬 API，在 320、390、820、1280 px 下測試學習、遮義、挖空、字卡、專注模式、切換帳號與研究頁，另測雙分頁離線評分、復原與重連。此測試排除 service worker，尚未納入 CI。
+- `tests/browser/study.py` 使用 Playwright、合成教材與模擬 API，在 320、390、820、1280 px 下測試學習、遮義、挖空、字卡、學習夥伴預覽與模式、專注模式、切換帳號與研究頁，另測雙分頁離線評分、復原與重連。此測試排除 service worker，尚未納入 CI。
 - 瀏覽器流程（離線重新整理、恢復連線後同步、設定、匯出、短文點字、朗讀）以 Playwright 搭配模擬的 Supabase 手動驗證，尚未納入 CI。
 - AI 研究摘要的瀏覽器流程（登入、空資料、完整摘要、歷史搜尋與分頁、惡意內容、權限隔離、離線、跨分頁登出）同樣以 Playwright 手動驗證：模擬的 Supabase API 把每個請求轉成本機測試資料庫上以 `authenticated`／`anon` 角色執行的 SQL，所以權限與 RLS 是真實的；尚未納入 CI。
 

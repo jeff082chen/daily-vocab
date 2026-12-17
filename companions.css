@@ -1,0 +1,191 @@
+/* Issue colors apply only to the home desk and current reading. The gallery has
+   its own preview light, independent of both the issue and the system theme. */
+:is([data-edition=markets],[data-issue-art=markets]){
+  --accent-day:#274b76;--accent-night:#aaccff;--glow:#f8ebd6;--shade:#152437;--marker:#ffdc97}
+:is([data-edition=tech-stocks],[data-issue-art=tech-stocks]){
+  --accent-day:#534596;--accent-night:#cabfff;--glow:#e9e5ff;--shade:#201c40;--marker:#d8d0ff}
+:is([data-edition=taiwan],[data-issue-art=taiwan]){
+  --accent-day:#11584e;--accent-night:#98dfc8;--glow:#ffebc7;--shade:#062b35;--marker:#ffdfa3}
+:is([data-edition=ethics-psych-gender],[data-issue-art=ethics-psych-gender]){
+  --accent-day:#436133;--accent-night:#bfdda3;--glow:#f1f0d6;--shade:#192d26;--marker:#dae9ad}
+:is([data-edition=music],[data-issue-art=music]){
+  --accent-day:#87354b;--accent-night:#ffbaca;--glow:#ffeadb;--shade:#301c2c;--marker:#ffcfbe}
+:is([data-edition=film],[data-issue-art=film]){
+  --accent-day:#a23832;--accent-night:#ffb4a1;--glow:#ffe6d3;--shade:#301d32;--marker:#ffe095}
+:is([data-edition=taiwan-opinion],[data-issue-art=taiwan-opinion]){
+  --accent-day:#74412c;--accent-night:#f2c39c;--glow:#f8e9d1;--shade:#2b211f;--marker:#f2d5ae}
+:root[data-edition]:not([data-edition=""]){
+  --brand:var(--accent-day);--dark:color-mix(in srgb,var(--brand),#000 18%);
+  --tint:color-mix(in srgb,var(--brand) 10%,var(--surface));--highlight:var(--marker)}
+:root[data-theme=dark][data-edition]:not([data-edition=""]){
+  --brand:var(--accent-night);--on:#191b22;--dark:color-mix(in srgb,var(--brand),white 18%);
+  --tint:color-mix(in srgb,var(--brand) 14%,var(--surface));
+  --highlight:color-mix(in srgb,var(--brand) 27%,#10131e)}
+
+[data-issue-art]{
+  --wash:var(--glow);--type:#232938;--note:var(--accent-day);
+  --lighting:brightness(1);--shift:-25%;--anchor:50%;--fade:34%;--edge:55%;
+  overflow:hidden;overflow:clip;isolation:isolate;position:relative;background:var(--wash);color:var(--type)}
+:root[data-theme=dark] [data-issue-art]:not([data-light=light]),[data-issue-art][data-light=dark]{
+  --wash:var(--shade);--type:#fff9f1;--note:var(--accent-night);
+  --lighting:brightness(.90) saturate(.93);--shift:-75%}
+.landscape[data-issue-art]:before,.landscape[data-issue-art]:after{content:none}
+#today-art,#reading-art{display:contents}
+.vista{position:absolute;inset:0;overflow:hidden;container-type:size;z-index:-2;pointer-events:none}
+/* Center a half-height slice of the stacked day/night asset. Extra bleed keeps
+   the seam outside the visible area, including on narrow phones. */
+.vista:before{content:"";position:absolute;left:var(--anchor);top:50%;
+  width:max(101%,410cqh);aspect-ratio:2;transform:translate(-50%,var(--shift));background:var(--scene) center / 100% 100% no-repeat}
+.vista:after{content:"";position:absolute;inset:0;
+  background:linear-gradient(90deg,var(--wash) 0%,color-mix(in srgb,var(--wash) 97%,transparent) 18%,
+    color-mix(in srgb,var(--wash) 86%,transparent) var(--fade),transparent var(--edge))}
+/* Coordinates refer to the 2172 × 724 illustration boards before WebP scaling.
+   Irregular gutters keep hair, expressive hands and props inside their own frame. */
+.editor{
+  --w:calc(var(--end) - var(--start));
+  position:absolute;top:1%;height:131%;aspect-ratio:var(--w) / 724;right:9%;
+  background:var(--strip) calc(100% * var(--start) / (2172 - var(--w))) 0 / calc(217200% / var(--w)) 100% no-repeat;
+  filter:var(--lighting) drop-shadow(1px 3px 8px #1c111b25);z-index:0;
+  padding:0;border:0;border-radius:0}
+button.editor:focus-visible{outline-offset:-4px;outline-color:var(--note)}
+[data-issue-art=markets]{--a:363;--b:715;--c:1089;--d:1453;--e:1817}
+[data-issue-art=tech-stocks]{--a:364;--b:727;--c:1078;--d:1448;--e:1822}
+[data-issue-art=taiwan]{--a:409;--b:736;--c:1093;--d:1476;--e:1847}
+[data-issue-art=ethics-psych-gender]{--a:356;--b:732;--c:1085;--d:1451;--e:1823}
+[data-issue-art=music]{--a:347;--b:715;--c:1075;--d:1438;--e:1834}
+[data-issue-art=film]{--a:358;--b:729;--c:1084;--d:1463;--e:1831}
+[data-issue-art=taiwan-opinion]{--a:355;--b:744;--c:1116;--d:1465;--e:1840}
+.editor[data-pose="0"]{--start:0;--end:var(--a)}
+.editor[data-pose="1"]{--start:var(--a);--end:var(--b)}
+.editor[data-pose="2"]{--start:var(--b);--end:var(--c)}
+.editor[data-pose="3"]{--start:var(--c);--end:var(--d)}
+.editor[data-pose="4"]{--start:var(--d);--end:var(--e)}
+.editor[data-pose="5"]{--start:var(--e);--end:2172}
+/* Adjacent silhouettes share a few columns at different heights. Keep the
+   singer’s open hands, pen and sleeves without exposing the next pose. */
+[data-issue-art=music] [data-pose="2"]{clip-path:polygon(0 0,100% 0,100% 67%,91% 72%,89% 100%,0 100%)}
+[data-issue-art=music] [data-pose="3"]{--start:1038;--end:1486;
+  clip-path:polygon(8% 0,89.5% 0,89.5% 64%,100% 70%,100% 100%,0 100%,0 74%,8% 67%)}
+[data-issue-art=music] [data-pose="4"]{clip-path:polygon(0 0,100% 0,100% 100%,13% 100%,13% 70%,0 64%)}
+[data-issue-art=taiwan] [data-pose="0"]{clip-path:polygon(0 0,100% 0,100% 42%,97% 58%,97% 100%,0 100%)}
+[data-issue-art=taiwan-opinion] [data-pose="1"]{clip-path:polygon(0 0,90% 0,90% 41%,100% 46%,100% 100%,0 100%)}
+[data-issue-art=taiwan-opinion] [data-pose="2"]{--start:707;
+  clip-path:polygon(0 0,100% 0,100% 100%,9% 100%,9% 46%,0 41%)}
+[data-issue-art=taiwan-opinion] [data-pose="4"]{clip-path:polygon(0 0,100% 0,100% 71%,96% 87%,89% 100%,0 100%)}
+[data-issue-art=taiwan-opinion] [data-pose="5"]{--start:1814;clip-path:polygon(7.5% 0,100% 0,100% 100%,0 100%,0 87%,7.5% 71%)}
+[data-issue-art=film] [data-pose="3"]{clip-path:polygon(0 0,100% 0,100% 78%,96% 84%,96% 100%,0 100%)}
+[data-issue-art=film] [data-pose="4"]{--start:1446;clip-path:polygon(4.5% 0,100% 0,100% 100%,0 100%,0 84%,4.5% 78%)}
+[data-issue-art=tech-stocks] .editor{top:-5%;height:135%}
+[data-issue-art=taiwan-opinion] .editor{height:129%}
+.landscape[data-issue-art]{min-height:210px}
+.landscape[data-issue-art] .figs button{color:inherit}
+.landscape[data-issue-art] .figs button:hover{text-decoration:underline;text-underline-offset:4px}
+.credit{position:absolute;bottom:14px;right:18px;display:flex;align-items:center;gap:10px;
+  font:500 12px/1.5 var(--sans);letter-spacing:.06em;color:#fff;background:#161922c9;
+  border-radius:30px;padding:6px 14px;backdrop-filter:blur(9px);pointer-events:none}
+.credit span{font-weight:700}
+.credit span:before{content:"";display:inline-block;height:10px;border-left:1px solid #fff7;margin-right:10px}
+.guidance{display:flex;align-items:center;gap:12px;line-height:1.6;font-size:14px;max-width:46%}
+.guidance b{color:var(--note);margin-right:10px}
+.guidance .ask{background:var(--surface);color:var(--brand);padding:6px 12px;gap:2px;white-space:nowrap;flex:none;font-size:14px}
+.byline{height:145px;border-radius:var(--rad);margin-bottom:18px;--fade:30%;--edge:68%;display:flex;align-items:center;padding:18px}
+.byline .editor{right:5%;height:120%}
+.byline .credit{left:18px;right:auto;bottom:16px}
+.byline:has(.guidance){--fade:49%;--edge:77%}
+.byline .guidance{flex-direction:column;align-items:start;gap:6px;max-width:60%}
+.byline:not(:has(.guidance)) .vista:after{display:none}
+.byline .ask{min-height:44px}
+
+/* The gallery is opened explicitly. Only the selected editor is requested. */
+#meet-editors{margin-top:16px;width:100%;color:var(--brand);background:var(--tint);border:0}
+#editor-studio{width:min(728px,94vw);padding:0;max-height:92dvh}
+.studio-bar{padding:10px 14px 10px var(--pad);display:flex;align-items:center;justify-content:space-between;
+  position:sticky;top:0;background:var(--surface);z-index:2}
+.studio-bar h2{margin:0;margin-right:auto}
+.folio{height:clamp(220px,35vh,310px);display:flex;align-items:center;padding:var(--pad);--fade:26%;--edge:58%}
+.folio .editor{right:8%;height:111%;top:1%}
+.folio[data-issue-art=tech-stocks] .editor{height:124%;top:-5%}
+.folio[data-issue-art=taiwan-opinion] .editor{height:118%}
+.bio-name{max-width:55%}
+.bio-name small{display:block;color:var(--note);font-size:14px;font-weight:600;letter-spacing:.05em}
+.bio-name strong{font:800 clamp(32px,5vw,46px)/1.6 var(--han);letter-spacing:.08em}
+.bio-name>i{font:italic 21px/1.4 var(--serif);margin-left:.4em}
+.bio-name>span{display:block;font-size:15px}
+.light-preview{margin-right:4px;color:var(--brand);background:var(--tint)}
+#studio-content{padding-bottom:var(--pad)}
+.pose-list,.q-list,.staff{display:flex;gap:6px;padding-inline:var(--pad);margin-top:16px}
+.pose-list button,.q-list button,.staff button{color:var(--muted);background:none;border-color:transparent;font-size:14px;flex:1;padding:6px 8px}
+.pose-list button[aria-pressed=true],.q-list button[aria-pressed=true],.staff button[aria-pressed=true]{background:var(--tint);color:var(--brand)}
+#studio-content button:hover{border-color:var(--brand)}
+.bio,.reply{margin:15px var(--pad) 0;line-height:1.85;font-size:15px;text-wrap:pretty}
+.staff{display:grid;grid-template-columns:repeat(7,1fr);gap:5px}
+.staff button{flex-direction:column;gap:2px;font-size:12px;padding:9px 0;background:var(--soft)}
+.staff b{color:var(--ink);font-size:15px}
+.q-list{display:grid;grid-template-columns:repeat(2,1fr)}
+.q-list button{border-color:var(--line)}
+.reply{background:var(--soft);border-radius:12px;padding:16px}
+.bio{min-height:3.7em}
+.bio b,.reply b{color:var(--brand)}
+@media(prefers-reduced-motion:no-preference){
+  .folio .editor{animation:ink .18s ease-out}
+  @keyframes ink{from{opacity:.5}to{opacity:1}}
+}
+@media(max-width:1050px){
+  .landscape[data-issue-art]{min-height:186px;--fade:40%;--edge:62%}
+  .landscape .editor{right:7%}
+}
+@media(max-width:840px){
+  .landscape[data-issue-art]{min-height:168px;--fade:46%;--edge:65%}
+  .landscape .editor{right:4%;height:121%}
+  .byline{height:132px;padding:14px}
+  .byline .guidance{font-size:13px}
+}
+@media(max-width:740px){
+  .reading-side:has(.byline:not([hidden])){display:contents}
+  .byline{order:-1;margin:0;height:92px;border-radius:14px}
+  .byline .editor{height:131%;right:8%}
+  #peek:empty{display:none}
+  .byline:has(.guidance){height:auto;min-height:100px;--fade:56%;--edge:80%}
+  .byline .guidance{max-width:68%;font-size:13px}
+  .byline .credit{bottom:10px;left:12px}
+  .landscape[data-issue-art]{--fade:51%;--edge:73%}
+  .staff{grid-template-columns:repeat(4,1fr)}
+}
+@media(max-width:600px){
+  .landscape[data-issue-art]{min-height:150px;--fade:47%;--edge:72%;--anchor:52%}
+  .landscape .editor{height:119%;right:3%}
+  .credit{bottom:8px;right:8px;gap:6px;letter-spacing:0;font-size:11px;padding:4px 10px}
+  .credit span:before{margin-right:6px}
+  .landscape:has(.guidance) .editor{height:105%;right:2%;top:8%}
+  .landscape .guidance{font-size:12px;max-width:58%;flex-wrap:wrap;gap:4px}
+  .landscape .guidance:has(.ask)>span{display:none}
+  .landscape .ask{min-height:44px}
+  .folio{height:225px;--fade:40%;--edge:67%;padding:16px}
+  .folio .editor{right:3%}
+  .bio-name>i{display:block;margin:0 0 4px}
+  .bio-name small,.bio-name>span{font-size:13px}
+  .bio-name small span{display:block}
+  .bio-name small i{display:none}
+  .bio{min-height:5.55em}
+  .pose-list{display:grid;grid-template-columns:repeat(3,1fr);gap:4px}.pose-list button{padding:5px 2px}
+  .q-list button{font-size:13px}
+}
+@media(max-width:375px){
+  .landscape[data-issue-art]{--fade:54%;--edge:75%}
+  .landscape .editor{right:1%;height:112%;top:4%}
+  .folio{height:203px}
+  .bio-name{max-width:50%}
+  .byline .editor{right:2%}
+  .staff{padding-inline:10px;gap:4px}
+  .staff button{font-size:11px}
+}
+
+/* Leave room for props and both hands in the shallower banners. */
+.landscape .editor[data-pose="4"],[data-issue-art=music]:not(.folio) .editor[data-pose="3"]{height:112%;top:0}
+.landscape[data-issue-art=tech-stocks] .editor[data-pose="4"]{height:127%;top:-4%}
+.landscape .editor[data-pose="4"]~.credit{display:none}
+@media(max-width:600px){
+  .landscape[data-issue-art=tech-stocks] .editor{height:121%;top:-3%}
+  .landscape[data-issue-art=taiwan-opinion] .editor{height:118%}
+  .landscape[data-issue-art=music] .editor[data-pose="3"]~.credit{display:none}
+}

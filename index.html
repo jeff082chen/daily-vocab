@@ -13,6 +13,7 @@
 <script src="theme.js"></script>
 <link rel="stylesheet" href="base.css">
 <link rel="stylesheet" href="desk.css">
+<link rel="stylesheet" href="companions.css">
 </head>
 <body><header class="mast"><div class="wrap top"><a class="brand" href="#today" aria-label="Daily Vocab 每日英文單字本"><svg class="logo" aria-hidden="true" viewBox="0 0 44 40" width="40" height="38">
 <circle fill="#f3793c" cx="22" cy="13" r="10"/>
@@ -51,6 +52,7 @@
     <p class="dateline" id="today"></p>
     <h1>今日學習</h1>
     <div id="figs" class="figs"></div>
+    <div id="today-art"></div>
   </div>
   <div class="desk">
     <section class="review panel" id="review" tabindex="-1" aria-label="單字複習" aria-live="polite"></section>
@@ -111,6 +113,17 @@
       <button class="ghost" data-dialog="shortcuts" type="button"><i data-icon="keys"></i>查看快捷鍵</button>
     </div>
     </div><div class="column">
+    <section class="panel">
+      <h2>學習夥伴</h2>
+      <label for="companion-mode">陪伴方式</label>
+      <select id="companion-mode" aria-describedby="companion-help">
+        <option value="off">關閉</option><option value="quiet" selected>安靜陪伴</option>
+        <option value="light">輕度互動</option><option value="full">完整互動</option>
+      </select>
+      <p class="note" id="companion-help"></p>
+      <p class="note">依教材主題輪替，專注模式一律隱藏。偏好會保存在這台裝置。</p>
+      <button id="meet-editors" type="button"><i data-icon="book"></i>七人編輯部<i data-icon="next"></i></button>
+    </section>
     <div class="panel">
       <h2>記憶模型</h2>
       <p class="meta" id="s-weights"></p>
@@ -127,6 +140,12 @@
   </div></div>
 </section>
 </main>
+<dialog id="editor-studio" aria-labelledby="studio-title">
+  <div class="studio-bar"><h2 id="studio-title">七人編輯部</h2>
+    <button type="button" class="icon-btn light-preview" data-choose="light" aria-label="預覽夜間場景"></button>
+    <button type="button" class="icon-btn" aria-label="關閉" data-close><i data-icon="close"></i></button></div>
+  <div id="studio-content"></div>
+</dialog>
 <dialog id="add-dialog" aria-labelledby="aw-title"><button type="button" class="icon-btn x" aria-label="關閉" data-close><i data-icon="close"></i></button>    <form id="add-word" class="addw">
       <h2 id="aw-title">加入生字</h2>
       <div class="entry">
@@ -152,6 +171,6 @@
 <div id="toast" role="status"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0/dist/umd/supabase.js"></script>
-<script type="module" src="js/app.js?v=edition"></script>
+<script type="module" src="js/app.js?v=editors"></script>
 </body>
 </html>

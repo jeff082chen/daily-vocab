@@ -21,7 +21,7 @@ FIXTURE = r"""(() => {
       examples:[{en:'This is a **sample**.',zh:'這是範例。'}], en_def:'A sample definition.'}));
   const days = [today, yesterday].map((date,i)=>({date,new_words:i ? ['4','5'] : ['0','1','2'],
     passage_en:'The **foremost** musicians **revere** the tradition. '.repeat(4)+'There are **ramifications**.',
-    passage_zh:'測試中譯',hook:{title:'Reading '+date},topic:'music'}));
+    passage_zh:'測試中譯',hook:{title:'Reading '+date},topic:i ? 'markets' : 'music'}));
   const my_cards=words.map(({id,added},i)=>({word_id:id,introduced_on:added,due:i===3 ? today : '2026-12-18',
     preview:{1:'2026-12-18',2:'2026-12-19',3:'2026-12-20'}}));
   my_cards[4].clinic={date:today,quiz:[{q:'I ___ in.',options:['delve','read'],answer:'delve',why:'sample'}]};
@@ -78,6 +78,11 @@ def run(browser, url, width):
 
     p = open_page()
     fits()
+    assert p.input_value("#companion-mode") == "quiet"
+    assert p.get_attribute("#today-art .editor", "data-pose") == "0"
+    assert not p.is_visible("#today-art .guidance")
+    p.click("#today-art .editor")
+    assert p.get_attribute("#today-art .editor", "data-pose") == "4"
     assert p.locator("#newwords button").count() == 3
     p.click(".theme")
     assert p.locator("html").get_attribute("data-theme") == "dark"
@@ -91,6 +96,7 @@ def run(browser, url, width):
     p.click("#nav-reading")
     p.click("[data-mode=practice]")
     assert p.locator(".hole").count() == 9 and not p.is_visible(".reading-side .fresh")
+    assert p.get_attribute("#reading-art .editor", "data-pose") == "2"
     p.click('[data-hole="9"]')
     assert p.inner_text("#solved") == "1"
     if width <= 740:
@@ -101,12 +107,19 @@ def run(browser, url, width):
         assert p.evaluate("""document.querySelector('mark').getBoundingClientRect().bottom <=
                              document.querySelector('.peek').getBoundingClientRect().top""")
     p.click("[data-peek-close]")
+    assert p.inner_text("#solved") == "1"
+    if width in (390, 1280):
+        for n in range(1, 9):
+            p.click(f'[data-hole="{n}"]')
+        assert p.get_attribute("#reading-art .editor", "data-pose") == "3"
     p.click("[data-mode=marked]")
     p.click('[data-font="2"]')
     p.click("#translate")
     p.click("#collapse-translation")
     p.click('[data-issue="1"]')
     assert p.input_value("#issues") == "2026-12-16"
+    assert p.get_attribute("html","data-edition") == "markets"
+    assert p.get_attribute("#reading-art .editor", "data-pose") == "1"
     fits()
     p.keyboard.press("/")
     p.wait_for_selector("#q:focus")
@@ -126,7 +139,9 @@ def run(browser, url, width):
     p.wait_for_selector("#reveal")
     p.keyboard.press("f")
     assert p.is_visible(".focused .review") and not p.is_visible(".mast")
+    assert not p.is_visible("#today-art .editor")
     p.keyboard.press("h")
+    assert p.get_attribute("#today-art .editor", "data-pose") == "2"
     p.keyboard.press("Space")
     assert p.locator(".grade button").count() == 2
     fits()
@@ -136,6 +151,39 @@ def run(browser, url, width):
     assert p.evaluate("sent[0].p_grade === 2 && sent[0].p_hinted")
     p.keyboard.press("Escape")
     p.click("#nav-settings")
+    p.click("#meet-editors")
+    assert p.locator(".staff button").count() == 7 and p.locator(".pose-list button").count() == 6
+    p.click('[data-choose="light"]')
+    assert p.get_attribute(".folio","data-light") == "light"
+    assert p.get_attribute("html","data-theme") == "dark"
+    for key in ["markets","tech-stocks","taiwan","ethics-psych-gender","music","film","taiwan-opinion"]:
+        p.click(f'[data-choose="{key}"]')
+        assert p.get_attribute(".folio", "data-issue-art") == key
+        assert p.evaluate("document.querySelector('#editor-studio').scrollWidth <= document.querySelector('#editor-studio').clientWidth")
+        if width == 820:
+            for n in range(6):
+                p.click(f'[data-choose="p{n}"]')
+                assert p.get_attribute(".folio .editor", "data-pose") == str(n)
+                assert p.locator(".folio .editor").bounding_box()["width"] > 100
+    p.click('[data-choose="p5"]')
+    assert "文乃的小插曲" in p.inner_text(".bio")
+    p.keyboard.press("Escape")
+    for mode in ["full","light","off"]:
+        p.select_option("#companion-mode", mode)
+        p.click("#nav-today")
+        p.wait_for_selector("#v-today:visible")
+        assert p.get_attribute("html","data-edition") == "music"
+        assert p.is_visible("#today-art .editor") == (mode != "off")
+        assert p.is_visible("#today-art .ask") == (mode == "full")
+        if mode == "full":
+            p.click("#today-art .ask")
+            p.click('[data-choose="q1"]')
+            assert "詩音" in p.inner_text(".reply")
+            p.keyboard.press("Escape")
+        fits()
+        p.click("#nav-settings")
+    assert p.evaluate("sent.length === 1")
+    p.select_option("#companion-mode","quiet")
     p.click("#signout")
     p.wait_for_selector("#auth")
     assert "測試釋義" not in p.locator("#app").text_content()

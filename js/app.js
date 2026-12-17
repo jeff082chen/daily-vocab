@@ -11,6 +11,7 @@ import { canSpeak, speak, onVoices } from './speech.js';
 import { store } from './store.js';
 import * as api from './api.js';
 
+import { setupCompanions } from './companions.js';
 import { icon, fullDate, topics, weekday, newToday, upcoming, sortRows } from './edition.js';
 
 if (!$('#v-reading')) {
@@ -73,6 +74,16 @@ const initialState = () => ({
   translated: false, mode: 'marked', opened: new Set(), font: readerFont(), mask: false,
 });
 const state = initialState();
+const companions = setupCompanions();
+
+function updateReadingArt() {
+  const practice = state.mode === 'practice' && !!$('#solved');
+  companions.reading(currentLesson()?.topic, practice, practice && !$('.passage .hole'), !!state.peek);
+}
+document.addEventListener('companionchange', () => {
+  companions.home(state.days[0]?.topic, state);
+  if (!$('#v-reading').hidden) updateReadingArt();
+});
 let revision = 0;
 let loadId = 0;
 function resetUser() {
@@ -170,6 +181,7 @@ const control = (action, symbol, title) =>
 
 function renderReview() {
   const r = $('#review');
+  companions.home(state.days[0]?.topic,state);
   const focused = document.body.classList.contains('focused');
   const { queue, qi } = state;
   const total = queue?.length || 0;
@@ -470,6 +482,7 @@ function showPeek(id, anchor) {
   for (const b of document.querySelectorAll('[data-peek]')) b.setAttribute('aria-expanded', b.dataset.peek === state.peek);
   $('#peek').innerHTML = peekHtml();
   $('#passage-box').classList.toggle('looking', !!state.peek);
+  updateReadingArt();
   if (!state.peek) return;
   lastAnchor = anchor;
   if (anchor.textContent.toLowerCase() !== (wordOf(id)?.word || '').toLowerCase()) {
@@ -530,6 +543,7 @@ function renderDay() {
     `<button data-intake="skip">今天跳過新字</button><button class="primary" data-intake="more" ${plan.target >= 30 ? 'disabled' : ''}>多學 3 個</button>`}</div>` :
     '<p class="note">連線並讀取今日計畫後即可調整。</p>';
   if (!d) {
+    if (!$('#v-reading').hidden) companions.reading(null);
     $('#days').replaceChildren();
     $('#p-new').innerHTML = $('#passage-box').innerHTML = `<p class="empty">${state.loaded ? '目前沒有教材。' : esc(state.status)}</p>`;
     return;
@@ -577,12 +591,14 @@ function renderDay() {
     ${u ? `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">原文來源 ${icon('external',15)}</a>` : ''}</div>
     </article>
     <aside class="reading-side">
+      <div class="byline" hidden><div id="reading-art"></div></div>
       <div id="peek" aria-live="polite">${peekHtml()}</div>
       ${practice ? `<section class="panel"><h2>挖空練習</h2><p class="meta">點選編號或已揭曉的字，回到文中對應的位置。</p>
         <div id="progress-list">${practiceList(segments)}</div></section>` : ''}
       <div class="panel fresh" ${practice ? 'hidden' : ''}><h2>${icon('book')}本期單字</h2>${wordList(words,'lesson')}
       ${weak.length ? `<h3>延伸複習</h3>${wordList(weak,'weak')}` : ''}</div>
     </aside>`;
+  updateReadingArt();
 }
 
 function selectIssue(date) {
@@ -769,6 +785,7 @@ function route() {
   document.body.classList.remove('focused');
   for (const d of document.querySelectorAll('dialog[open]')) d.close();
   window.scrollTo(0,0);
+  delete document.documentElement.dataset.edition;
   const v = VIEWS.find((x) => location.hash === '#' + x) || 'today';
   for (const x of VIEWS) {
     $('#v-' + x).hidden = v !== x;
@@ -1188,11 +1205,13 @@ document.addEventListener('click', e => {
     if (e.clientX < rect.left || e.clientX > rect.right || e.clientY < rect.top || e.clientY > rect.bottom) e.target.close();
   }
   const t = e.target.closest('button,tr.row,[data-latest]');
-  if (!$('#v-reading').hidden && state.peek && !e.target.closest('.peek,dialog,[data-peek],[data-hole]')) showPeek(null);
+  if (!$('#v-reading').hidden && state.peek && !e.target.closest('.peek,dialog,[data-peek],[data-hole],[data-ask],[data-action-pose]')) showPeek(null);
   if (!t) return;
   const d = t.dataset;
   if ('latest' in d) { selectIssue(null); return; }
-  if ('close' in d) t.closest('dialog').close();
+  if (t.id === 'meet-editors') companions.preview(state.days[0]?.topic);
+  else if (d.ask) companions.preview(d.ask,true);
+  else if ('close' in d) t.closest('dialog').close();
   else if (d.dialog) document.getElementById(d.dialog).showModal();
   else if (d.stat === 'review') { $('#review').focus({preventScroll:true}); $('#review').scrollIntoView({block:'nearest'}); }
   else if (d.stat) {

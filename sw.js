@@ -1,11 +1,11 @@
 // Service worker: keeps the app shell available offline (N2). Data is not cached here; the page keeps its
 // own copy of the member's data in IndexedDB. Supabase requests pass straight through.
-const VERSION = 'vocab-2026-12-17-edition';
+const VERSION = 'vocab-2026-12-17-editors';
 const SHELL = [
-  './', 'index.html', 'base.css', 'desk.css', 'theme.js', 'js/edition.js',
+  './', 'index.html', 'base.css', 'desk.css', 'theme.js', 'js/edition.js', 'companions.css', 'js/companions.js',
   'assets/dawn.webp', 'assets/night.webp', 'manifest.webmanifest', 'icon.svg', 'favicon-32.png', 'apple-touch-icon.png',
   'icon-192.png', 'icon-512.png', 'icon-maskable-512.png',
-  'js/api.js', 'js/app.js', 'js/app.js?v=edition', 'js/bank.js', 'js/config.js', 'js/date.js', 'js/lemma.js', 'js/outbox.js',
+  'js/api.js', 'js/app.js', 'js/app.js?v=editors', 'js/bank.js', 'js/config.js', 'js/date.js', 'js/lemma.js', 'js/outbox.js',
   'js/queue.js', 'js/speech.js', 'js/store.js', 'js/util.js',
   // AI research pages (research/*): the pages and code only; research content always comes from the network.
   'research.html', 'research-history.html', 'research/app.js', 'research/model.js', 'research/render.js',
@@ -59,7 +59,7 @@ async function cacheFirst(req) {
   const hit = await cache.match(req);
   if (hit) return hit;
   const res = await fetch(req);
-  if (res.ok || res.type === 'opaque') cache.put(req, res.clone());
+  if (res.ok || res.type === 'opaque') await cache.put(req, res.clone()).catch(() => {});
   return res;
 }
 
@@ -67,6 +67,10 @@ self.addEventListener('fetch', (e) => {
   const req = e.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
-  if (url.origin === self.location.origin && url.href.startsWith(self.registration.scope)) e.respondWith(networkFirst(req));
+  if (url.origin === self.location.origin && url.href.startsWith(self.registration.scope)) {
+    // Optional, per-topic artwork is cached on demand. Missing art must not invalidate installation.
+    const editorAsset = url.href.startsWith(self.registration.scope + 'assets/editors/');
+    e.respondWith(editorAsset ? cacheFirst(req) : networkFirst(req));
+  }
   else if (CACHE_FIRST.test(req.url)) e.respondWith(cacheFirst(req));
 });
