@@ -1,12 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-<rect width="64" height="64" rx="15" fill="#101418"/>
-<path d="M9 19 Q19.5 14.5 30.5 19 V49 Q19.5 44.5 9 49 Z" fill="#ffffff"/>
-<path d="M33.5 19 Q44.5 14.5 55 19 V49 Q44.5 44.5 33.5 49 Z" fill="#ffffff"/>
-<rect x="13" y="25" width="13.5" height="3" rx="1.5" fill="#9aa5b1"/>
-<rect x="13" y="31.5" width="13.5" height="3" rx="1.5" fill="#9aa5b1"/>
-<rect x="13" y="38" width="9" height="3" rx="1.5" fill="#9aa5b1"/>
-<rect x="36.5" y="23.5" width="15.5" height="8" rx="2" fill="#ffd84a"/>
-<rect x="37.5" y="26" width="13.5" height="3" rx="1.5" fill="#101418"/>
-<rect x="37.5" y="35" width="13.5" height="3" rx="1.5" fill="#9aa5b1"/>
-<rect x="37.5" y="41" width="9" height="3" rx="1.5" fill="#9aa5b1"/>
-</svg>
+<rect width="64" height="64" rx="14" fill="#104c48"/>
+<g transform="translate(6 7) scale(1.18)">
+<circle fill="#ff8848" cx="22" cy="13" r="10"/>
+<path d="M2 13Q13 13 22 21 31 13 42 13V31Q30 31 22 38 14 31 2 31Z" fill="#fff9e9"/>
+<path d="M2 13Q13 13 22 21 31 13 42 13M5 19Q14 20 22 26 30 20 39 19M5 25Q14 26 22 32 30 26 39 25" stroke="#104c48" stroke-width="2" fill="none"/>
+</g></svg>

@@ -1,0 +1,181 @@
+"""Exercise the real app against synthetic fixtures in Chromium. No Supabase connection or credentials."""
+from datetime import datetime, timezone
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from threading import Thread
+import os
+
+from playwright.sync_api import sync_playwright
+
+
+class Handler(SimpleHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+
+FIXTURE = r"""(() => {
+  const today = '2026-12-17', yesterday = '2026-12-16';
+  const words = ['revere','foremost','ramification','uncharacteristically','delve','pledge'].map((word,i) =>
+    ({id:String(i), word, slug:word, added:i<3 ? today : yesterday, pos:'n.', zh:'測試釋義',
+      examples:[{en:'This is a **sample**.',zh:'這是範例。'}], en_def:'A sample definition.'}));
+  const days = [today, yesterday].map((date,i)=>({date,new_words:i ? ['4','5'] : ['0','1','2'],
+    passage_en:'The **foremost** musicians **revere** the tradition. '.repeat(4)+'There are **ramifications**.',
+    passage_zh:'測試中譯',hook:{title:'Reading '+date},topic:'music'}));
+  const my_cards=words.map(({id,added},i)=>({word_id:id,introduced_on:added,due:i===3 ? today : '2026-12-18',
+    preview:{1:'2026-12-18',2:'2026-12-19',3:'2026-12-20'}}));
+  my_cards[4].clinic={date:today,quiz:[{q:'I ___ in.',options:['delve','read'],answer:'delve',why:'sample'}]};
+  const db={words,days,my_cards,word_requests:[],word_feedback:[]};
+  let session={user:{id:'mock-user'}}, notify;
+  window.sent=[];
+  window.switchTo=id=>{session=id ? {user:{id}} : null; notify('change',session)};
+  window.supabase={createClient:()=>({
+    auth:{
+      onAuthStateChange:f=>{notify=f;setTimeout(()=>f('init',session),0)},
+      signOut:async()=>{window.switchTo(null);return {}},
+      getSession:async()=>({data:{session}})
+    },
+    from:table=>({select:()=>({maybeSingle:()=>({data:null}),order:()=>({
+      limit:()=>({data:db[table]}),
+      range:(a,b)=>({data:db[table].slice(a,b+1),count:db[table].length})
+    })})}),
+    rpc:async(name,args)=>{
+      if (!navigator.onLine) throw Error('offline');
+      if (name==='record_event') {
+        window.sent.push(args);
+        const card=my_cards.find(c=>c.word_id===args.p_word);
+        if (args.p_kind==='archive') card.archived=true;
+        if (args.p_kind==='grade') card.last_review=today;
+        return {data:[card]};
+      }
+      return {data:({today_plan:{auto:3,cap:5,started:3,limit:30,target:3,due_left:1,forecast:0},
+        research_access:true, my_calibration:[], research_report_dates:[], research_archive:[],
+        research_report:{report_date:today,window_start:yesterday,window_end:today,markdown:'## First\n\ntext\n\n## Second'}
+      })[name]??null};
+    }
+  })};
+})();"""
+
+
+def run(browser, url, width):
+    errors = []
+    ctx = browser.new_context(viewport=dict(width=width, height=844), service_workers="block",
+                              timezone_id="Asia/Taipei", has_touch=width <= 840)
+    ctx.add_init_script(FIXTURE)
+    ctx.route("**/*", lambda r: r.continue_() if r.request.url.startswith(url) else r.abort())
+
+    def open_page(path=""):
+        p = ctx.new_page()
+        p.on("pageerror", lambda err: errors.append(str(err)))
+        p.set_default_timeout(4000)
+        p.clock.set_fixed_time(datetime(2026, 12, 17, 6, tzinfo=timezone.utc))
+        p.goto(url + path)
+        p.wait_for_selector("#reader" if path else "#reveal")
+        return p
+
+    def fits():
+        assert p.evaluate("document.documentElement.scrollWidth <= innerWidth"), (width, p.url)
+
+    p = open_page()
+    fits()
+    assert p.locator("#newwords button").count() == 3
+    p.click(".theme")
+    assert p.locator("html").get_attribute("data-theme") == "dark"
+    p.click("#newwords button")
+    p.keyboard.press("ArrowRight")
+    assert p.inner_text("#dict-body .hw") == "foremost"
+    p.keyboard.press("Escape")
+    p.click("#tab-clinic")
+    p.click("[data-quiz]")
+    assert "答對" in p.inner_text(".why")
+    p.click("#nav-reading")
+    p.click("[data-mode=practice]")
+    assert p.locator(".hole").count() == 9 and not p.is_visible(".reading-side .fresh")
+    p.click('[data-hole="9"]')
+    assert p.inner_text("#solved") == "1"
+    if width <= 740:
+        p.click(".passage mark button")
+    assert p.inner_text(".peek .hw") == "ramification"
+    assert "ramifications" in p.inner_text(".peek")
+    if width <= 740:
+        assert p.evaluate("""document.querySelector('mark').getBoundingClientRect().bottom <=
+                             document.querySelector('.peek').getBoundingClientRect().top""")
+    p.click("[data-peek-close]")
+    p.click("[data-mode=marked]")
+    p.click('[data-font="2"]')
+    p.click("#translate")
+    p.click("#collapse-translation")
+    p.click('[data-issue="1"]')
+    assert p.input_value("#issues") == "2026-12-16"
+    fits()
+    p.keyboard.press("/")
+    p.wait_for_selector("#q:focus")
+    p.fill("#q", "revere")
+    p.click("#mask")
+    assert "測試釋義" not in p.inner_text("#tb")
+    p.press(".row-open", "Enter")
+    assert "測試釋義" in p.inner_text("#tb")
+    fits()
+    assert not p.evaluate("sent")
+    p.click("#add")
+    p.fill("#aw-input", "private-draft")
+    p.evaluate("window.switchTo('other')")
+    p.wait_for_selector("#add-dialog", state="hidden")
+    assert not p.input_value("#aw-input") and not p.input_value("#q")
+    p.click("#nav-today")
+    p.wait_for_selector("#reveal")
+    p.keyboard.press("f")
+    assert p.is_visible(".focused .review") and not p.is_visible(".mast")
+    p.keyboard.press("h")
+    p.keyboard.press("Space")
+    assert p.locator(".grade button").count() == 2
+    fits()
+    p.keyboard.press("3")
+    p.wait_for_selector(".done-actions")
+    p.wait_for_function("sent.length === 1")
+    assert p.evaluate("sent[0].p_grade === 2 && sent[0].p_hinted")
+    p.keyboard.press("Escape")
+    p.click("#nav-settings")
+    p.click("#signout")
+    p.wait_for_selector("#auth")
+    assert "測試釋義" not in p.locator("#app").text_content()
+    p = open_page("research.html")
+    assert p.locator("#report-header details a").count() == 2
+    fits()
+    p.evaluate("window.switchTo(null)")
+    p.wait_for_selector("#login")
+    assert not p.locator("#report").text_content()
+    assert not p.locator("#report-header").text_content()
+    p = open_page("research-history.html")
+    fits()
+    if width == 820:
+        # Both tabs have the original queue. Undo the first grade while tab two holds a stale copy.
+        a, b = open_page(), open_page()
+        ctx.set_offline(True)
+        a.click("#reveal")
+        a.click('[data-g="3"]')
+        a.wait_for_selector(".done-actions")
+        b.click("#newwords button")
+        b.click("[data-archive]")
+        b.wait_for_function("document.querySelector('#sync').textContent.includes('2 筆')")
+        a.click("#undo")
+        a.wait_for_selector(".grade")
+        ctx.set_offline(False)
+        a.wait_for_function("document.querySelector('#sync').hidden")
+        b.wait_for_function("document.querySelector('#sync').hidden")
+        sent = a.evaluate("sent") + b.evaluate("sent")
+        assert [e["p_kind"] for e in sent] == ["archive"], sent
+    assert not errors, errors
+    ctx.close()
+    print(f"Passed {width}px", flush=True)
+
+
+if __name__ == "__main__":
+    handler = partial(Handler, directory=str(Path(__file__).resolve().parents[2]))
+    with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server, sync_playwright() as pw:
+        Thread(target=server.serve_forever, daemon=True).start()
+        browser = pw.chromium.launch(executable_path=os.getenv("CHROMIUM"))
+        for width in (320, 390, 820, 1280):
+            run(browser, f"http://127.0.0.1:{server.server_port}/", width)
+        browser.close()
+        server.shutdown()

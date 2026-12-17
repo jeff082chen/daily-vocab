@@ -29,6 +29,7 @@ const offlineText = '目前離線。研究摘要不會儲存在裝置上，連�
 function clearReader() {
   revision++; itemRevision++; ready = false;
   reader.hidden = true; retry.hidden = true;
+  if (!isHistory) document.title = 'AI 研究摘要 · 每日英文單字本';
   for (const id of ['report', 'report-header', 'dates', 'archive']) $(id)?.replaceChildren();
   datesOffset = itemsOffset = 0; lastGroup = null;
   if (isHistory) { $('more-dates').hidden = true; $('more-items').hidden = true; $('archive-status').textContent = ''; }
@@ -62,6 +63,21 @@ async function loadReport(token) {
   if (!wanted && dateGiven(location.search)) head.append(node('p', '網址中的日期格式不正確，以下為最近一期摘要。', 'note'));
   else if (!wanted && data.report_date !== today) head.append(node('p', '今天沒有新的摘要，以下為最近一期已存檔的摘要。', 'note'));
   renderMarkdown(target, data.markdown);
+  // The index is rebuilt from safe text, and removed together with the article on sign-out.
+  let headings = [...target.querySelectorAll('h2')];
+  if (headings.length < 2) headings = [...target.querySelectorAll('h3')];
+  if (headings.length > 1) {
+    const index = node('details');
+    index.open = matchMedia('(min-width:881px)').matches;
+    index.append(node('summary', '本期目錄'));
+    headings.forEach((h,i) => {
+      h.id = 'section-' + (i + 1);
+      const link = node('a', h.textContent);
+      link.href = '#' + h.id;
+      index.append(link);
+    });
+    head.append(index);
+  }
   document.title = data.report_date + ' AI 研究摘要 · 每日英文單字本';
 }
 
@@ -111,6 +127,7 @@ async function load() {
     } else await loadReport(token);
     if (token !== revision) return;
     reader.hidden = false; ready = true; setStatus('');
+    if (!isHistory && /^#section-\d+$/.test(location.hash)) $(location.hash.slice(1))?.scrollIntoView();
   } catch {
     if (token === revision) showError();
   }

@@ -11,6 +11,24 @@ import { canSpeak, speak, onVoices } from './speech.js';
 import { store } from './store.js';
 import * as api from './api.js';
 
+import { icon, fullDate, topics, weekday, newToday, upcoming, sortRows } from './edition.js';
+
+if (!$('#v-reading')) {
+  // A cached pre-redesign document can briefly load this newer script.
+  const url = new URL(location.href);
+  if (!url.searchParams.has('refresh')) {
+    url.searchParams.set('refresh', 'edition');
+    location.replace(url);
+  }
+  throw Error('Outdated app shell');
+}
+function readerFont() {
+  try {
+    const n = Number(localStorage.getItem('vocab:font'));
+    if (Number.isInteger(n) && n>=16 && n<=30) return n;
+  } catch {}
+  return 22;
+}
 const LAST_USER = 'vocab:lastUser';
 const snapKey = (uid) => 'snap:' + uid;
 const outKey = (uid) => 'outbox:' + uid;
@@ -51,15 +69,22 @@ const initialState = () => ({
   lastLoad: 0,
   settingsDirty: false,
   page: 0,
+  lookup: null, group: null,
+  translated: false, mode: 'marked', opened: new Set(), font: readerFont(), mask: false,
 });
 const state = initialState();
 let revision = 0;
 let loadId = 0;
 function resetUser() {
   revision++; loadId++;
+  for (const d of document.querySelectorAll('dialog[open]')) d.close();
+  document.body.classList.remove('focused');
+  $('#sort').value = 'alpha';
+  $('#dict-body').replaceChildren();
   Object.assign(state, initialState());
   matcherCache = { key: '', m: null };
-  $('#q').value = $('#password').value = '';
+  lastAnchor = null;
+  $('#q').value = $('#password').value = $('#email').value = '';
   $('#toast').style.display = 'none';
   $('#nav-research').hidden = true;
   fillAddForm(null);
@@ -76,6 +101,7 @@ const online = () => navigator.onLine !== false;
 
 function toast(m) {
   const t = $('#toast');
+  (document.querySelector('dialog[open]') || document.body).append(t);
   t.textContent = m; t.style.display = 'block';
   clearTimeout(toast.h); toast.h = setTimeout(() => { t.style.display = 'none'; }, 2800);
 }
@@ -83,7 +109,8 @@ const failed = (what) => toast(online() ? `${what}失敗，請稍後再試` : `�
 
 // ---------------------------------------------------------------- small pieces
 
-const SPEAKER = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor"/><path d="M16 8.5a4.5 4.5 0 0 1 0 7M18.5 6a8 8 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
+const SPEAKER = icon('sound',20);
+
 const spk = (text, name) => (canSpeak() && text
   ? `<button class="spk" data-say="${esc(text)}" aria-label="朗讀 ${esc(name || text)}" title="朗讀">${SPEAKER}</button>` : '');
 
@@ -94,8 +121,8 @@ const examples = (list, n) => (Array.isArray(list) ? list : []).slice(0, n)
 const hintPool = (w, c) => [...(Array.isArray(w.examples) ? w.examples : []),
   ...(c && c.clinic && Array.isArray(c.clinic.examples) ? c.clinic.examples : [])].filter((e) => e && e.en);
 
-const headword = (w) => `<div class="hwrow"><p class="hw">${label(w)}</p>${spk(w.word || w.slug)}</div>
-  <span class="ipa">${esc(w.ipa)} ${esc(w.pos)}</span>`;
+const headword = (w) => `<div class="hwrow"><p class="hw" lang="en" style="--letters:${Math.max(1,(w.word || w.slug || '').length)}">${label(w)}</p>${spk(w.word || w.slug)}</div>
+  <span class="ipa">${esc(w.ipa)} <em>${esc(w.pos)}</em></span>`;
 
 // ---------------------------------------------------------------- rendering
 
@@ -104,6 +131,7 @@ function renderSync() {
   const n = state.outbox ? state.outbox.size : 0;
   let text = '';
   if (!state.uid) { el.hidden = true; el.textContent = ''; return; }
+  el.classList.toggle('quiet', !!state.syncing && !state.offline && online());
   if (state.offline || !online()) {
     const at = state.savedAt ? new Date(state.savedAt).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
     text = `離線中${at ? `，顯示 ${at} 存在這台裝置的資料` : ''}。${n ? `${n} 筆紀錄會在連線後同步。` : '評分會先存在這台裝置，連線後同步。'}`;
@@ -114,53 +142,92 @@ function renderSync() {
 }
 
 function renderFigures() {
-  const left = state.queue ? Math.max(0, state.queue.length - state.qi) : 0;
-  $('#figs').hidden = $('#app').hidden || $('#v-today').hidden;
-  const f = countFigures([...state.cards.values()], state.today, left);
-  $('#figs').innerHTML = `<div class="fig due"><b>${f.left}</b><span>待複習</span></div>
-  <div class="fig"><b>${f.learning}</b><span>學習中</span></div>
-  <div class="fig"><b>${f.known}</b><span>已掌握</span></div>
-  <div class="fig"><b>${f.leeches}</b><span>待特訓</span></div>`;
+  const cards = [...state.cards.values()];
+  const left = Math.max(0, (state.queue?.length || 0) - state.qi);
+  const f = countFigures(cards, state.today, left);
+  const learning = cards.filter(c => !c.suspended && !c.archived && !isKnown(c)).length;
+  const counts = [['待複習', left, 'review'], ['學習中', learning, 'learning'], ['已掌握', f.known, 'known']];
+  $('#figs').innerHTML = counts.map(([label, value, to]) =>
+    `<button data-stat="${to}"><b>${state.loaded ? value : '–'}</b>${label}</button>`).join('');
+  const week = upcoming(cards, state.today);
+  const max = Math.max(1, ...week.map(d => d.count));
+  $('#outlook').innerHTML = `<div class="panelbar"><h2>${icon('activity')}未來 7 天</h2>
+    <span class="meta">已排定的複習</span></div>
+    <div class="chart">${week.map(({day, count},i) =>
+      `<div aria-label="${day} 到期 ${count} 個" title="${day} 到期 ${count} 個">
+        <b>${count}</b><i style="height:${Math.round(68 * count / max)}px"></i><span>${i ? '週' + weekday(day) : '明天'}</span></div>`).join('')}</div>`;
 }
+
+function focusMode(on) {
+  document.body.classList.toggle('focused', on);
+  renderReview();
+  $('#review').focus({ preventScroll:true });
+  window.scrollTo(0,0);
+}
+
+const control = (action, symbol, title) =>
+  `<button class="icon-btn" ${action} title="${title}" aria-label="${title}">${icon(symbol)}</button>`;
 
 function renderReview() {
   const r = $('#review');
-  if (!state.loaded) { r.innerHTML = `<div class="done"><b>${esc(state.status)}</b>${state.status.includes("失敗") ? '<button id="reload">重試</button>' : ""}</div>`; return; }
+  const focused = document.body.classList.contains('focused');
   const { queue, qi } = state;
-  if (!queue || qi >= queue.length) {
-    const n = queue ? queue.length : 0;
-    r.innerHTML = `<div class="done"><b>${n ? '今天的複習完成了' : '今天沒有待複習的單字'}</b>
-      <p class="meta">${n ? `共複習 ${n} 個字。` : '新單字會在隔天第一次出現在這裡。'}</p><a href="#tab-new" data-jump="tab-new">閱讀每日教材 ↓</a>
-      ${state.undo.length ? '<button class="link" id="undo">復原上一個動作</button>' : ''}</div>`;
+  const total = queue?.length || 0;
+  const bar = `<div class="panelbar"><h2>${icon('cards',21)}單字複習</h2>
+    <div class="tools">
+    ${state.undo.length ? `<button class="ghost" id="undo" title="復原上一個動作 (Z)">${icon('undo',17)}復原</button>` : ''}
+    ${control('data-dialog="shortcuts"','keys','快捷鍵與評分方式')}
+    ${control('id="focus"',focused ? 'exit' : 'focus', focused ? '離開專注模式 (F)' : '專注模式 (F)')}
+    </div></div>`;
+  r.classList.remove('flipped');
+  if (!state.loaded) {
+    r.innerHTML = bar + `<div class="done"><p>${esc(state.status)}</p>${state.uid && state.status !== '讀取中…' ? '<button id="reload">重試</button>' : ''}</div>`;
+    return;
+  }
+  if (!total || qi >= total) {
+    const fresh = groupIds('today');
+    const next = fresh[0];
+    r.innerHTML = bar + `<div class="done"><div class="seal">${icon('checkring',44)}</div>
+      <h2>${total ? '今天的複習完成了' : '目前沒有到期的字'}</h2>
+      <p>${total ? `這一輪共複習 ${total} 個字。` : '今天開始學的新字，明天第一次複習。'}</p>
+      <div class="done-actions">
+        ${next ? `<button class="primary" data-lookup="${esc(next)}" data-group="today">看今天的 ${fresh.length} 個新字 ${icon('arrow')}</button>` : ''}
+        ${state.days.length ? `<a class="${next ? 'more' : 'primary'}" href="#reading" data-latest>閱讀最新短文 ${icon('book')}</a>` : ''}</div></div>`;
     return;
   }
   const w = wordOf(queue[qi]), c = state.cards.get(queue[qi]);
-  if (!w || !c) { state.qi++; renderReview(); return; }
-  const pct = Math.round(qi / queue.length * 100);
+  if (!w || !c) { r.innerHTML = bar + '<div class="done">尚未取得字卡。<button id="reload">重試</button></div>'; return; }
   const pv = c.preview || {};
-  const pool = hintPool(w, c);
+  const pool = hintPool(w,c);
   const hinted = state.hint >= 0 && pool.length > 0;
-  const hintBlock = hinted ? (() => {
-    const e = pool[state.hint % pool.length];
-    return `<div class="ex hint"><p>${marked(e.en)}</p></div>${!state.revealed && pool.length > 1
-      ? '<button class="link" id="hint-next" style="align-self:flex-start">換一句例句</button>' : ''}`;
-  })() : '';
-  const answer = state.revealed ? `<div class="zh">${esc(w.zh)}</div><p class="def">${esc(w.en_def)}</p>${examples(w.examples, 2)}
-    ${w.nuance ? `<p class="nu"><b>辨析</b>　${esc(w.nuance)}</p>` : ''}
-    ${hinted ? '<p class="meta">看過例句才想起來，這次最高算「模糊」。</p>' : ''}
-    <div class="btns">
-      <button class="again" data-g="1">不記得<small>${rel(pv['1'])}再考</small></button>
-      <button data-g="2" class="${hinted ? 'good' : ''}">模糊<small>${rel(pv['2'])}再考</small></button>
-      ${hinted ? '' : `<button class="good" data-g="3">記得<small>${rel(pv['3'])}再考</small></button>`}
-    </div>`
-    : `<p class="meta">${hinted ? '看了例句後想起來的話，這次最高算「模糊」。' : '先回想意思與用法，再翻開答案；不確定可以先看一句例句。'}</p>
-    <div class="btns">${!hinted && pool.length ? '<button id="hint">給我一個例句</button>' : ''}<button class="main" id="reveal">顯示釋義</button></div>`;
-  r.innerHTML = `<div class="prog"><span>複習 ${qi + 1} / ${queue.length}</span><span>${c.lapses ? `忘記過 ${c.lapses} 次・` : ''}加入於 ${esc(c.introduced_on)}</span></div>
-  <div class="bar"><i style="width:${pct}%"></i></div>
-  <div>${headword(w)}</div>
-  ${hintBlock}${answer}
-  ${state.undo.length ? '<button class="link" id="undo" style="align-self:flex-start">復原上一個動作</button>' : ''}`;
+  const example = hinted ? pool[state.hint % pool.length] : null;
+  const hintBlock = !state.revealed && example ? `<div class="hint"><p lang="en">${marked(example.en)}</p>
+    ${pool.length > 1 ? '<button class="link" id="hint-next">換一句例句</button>' : ''}
+    <span class="note">看過提示，這次最高評為「模糊」。</span></div>` : '';
+  const answer = state.revealed ? `<div class="answer"><div class="zh">${esc(w.zh)}</div>
+    <p class="def" lang="en">${esc(w.en_def)}</p>${examples(w.examples, 2)}
+    ${w.nuance ? `<p class="nu"><b>辨析</b>${esc(w.nuance)}</p>` : ''}
+    ${hinted ? '<p class="note">已使用提示，最高評為「模糊」。</p>' : ''}</div>
+    <div class="grade btns">${['不記得','模糊','記得'].slice(0, hinted ? 2 : 3).map((label,i) =>
+      `<button class="${!i ? 'again' : i === 2 || hinted ? 'good' : ''}" data-g="${i+1}">
+        <span>${label}<kbd>${i+1}</kbd></span><small>${pv[i+1] ? rel(pv[i+1])+'再考' : '同步後排程'}</small></button>`).join('')}</div>`
+    : `<div class="recall btns">${!hinted && pool.length ? `<button id="hint" title="看過提示後，這次最高評為模糊">${icon('bulb')}例句提示<kbd>H</kbd></button>` : ''}
+      <button class="primary" id="reveal">顯示釋義<kbd>Space</kbd></button></div>`;
+  r.classList.toggle('flipped', state.revealed);
+  r.innerHTML = bar + `<div class="progress">
+    <div class="track" role="progressbar" aria-label="目前複習位置" aria-valuenow="${qi+1}" aria-valuemin="1" aria-valuemax="${total}"><i class="${qi ? '' : 'start'}" style="width:${(qi+1) / total * 100}%"></i></div>
+    <span><b>${qi+1}</b> / ${total}</span></div>
+    <div class="prompt">${headword(w)}${hintBlock}</div>${answer}
+    <div class="reviewfoot"><span>${esc(c.introduced_on?.replaceAll('-','/'))} 加入</span>
+      <span>${c.lapses ? '忘記過 '+ Number(c.lapses)+' 次' : '尚無忘記紀錄'}</span></div>`;
 }
+
+function reveal() {
+  state.revealed = true; renderReview();
+  const review = $('#review');
+  if (review.getBoundingClientRect().bottom > window.innerHeight - 70) review.scrollIntoView({block:'start'});
+}
+
 
 function cardStatus(c) {
   if (!c) return '尚未開始學習：會在每日新字的名額內排入。';
@@ -260,7 +327,7 @@ function renderClinic() {
   }
 }
 
-// The clinic deck scrolls sideways one card at a time (two on wide screens); swipe, the arrow buttons or the
+// The clinic deck scrolls sideways one card at a time; swipe, the arrow buttons or the
 // arrow keys move it, and the position survives re-renders such as answering a quiz.
 const deckCards = (deck) => [...deck.children];
 function deckFirst(deck) {
@@ -322,10 +389,17 @@ function passageMatcher(d) {
   return matcherCache.m;
 }
 
-function passageHtml(d) {
-  return annotate(d.passage_en, passageMatcher(d)).map((s) => {
+function passageHtml(segments) {
+  let n = 0;
+  return segments.map((s) => {
     const t = esc(s.text);
-    const btn = s.id ? `<button class="lw" data-peek="${esc(s.id)}" aria-expanded="${state.peek === s.id}">${t}</button>` : t;
+    if (s.target && state.mode === 'practice') {
+      n++;
+      if (!state.opened.has(n)) {
+        return `<button class="hole" data-hole="${n}" aria-label="揭曉第 ${n} 格"><span aria-hidden="true">${t}</span></button>`;
+      }
+    }
+    const btn = s.id && (s.target || state.mode !== 'practice') ? `<button class="lw" data-peek="${esc(s.id)}" aria-expanded="${state.peek === s.id}">${t}</button>` : t;
     return s.target ? `<mark>${btn}</mark>` : btn;
   }).join('');
 }
@@ -338,54 +412,186 @@ function peekHtml() {
     <div>${headword(w)}</div>
     <div class="zh">${esc(w.zh)}</div><p class="def">${esc(w.en_def)}</p>
     <p class="meta">${cardStatus(c)}${c ? '　' + recall(c) : ''}</p>
-    <button class="link" data-peek-close>關閉</button></div>`;
+    <button class="link" data-lookup="${esc(w.id)}" data-group="${state.mode === 'practice' ? 'single' : 'lesson'}">完整字卡 ${icon('arrow',16)}</button>
+    ${control('data-peek-close','close','關閉釋義')}</div>`;
+}
+
+function wordList(ids, group) {
+  return ids.map((id, i) => {
+    const w = wordOf(id);
+    if (!w) return '';
+    return `<button class="wordline${(w.word || w.slug).length>13 ? ' wide' : ''}" data-lookup="${esc(id)}" data-group="${group}">
+      <span class="idx">${String(i+1).padStart(2,'0')}</span>
+      <span class="term" lang="en">${label(w)}</span>
+      <span class="brief">${esc(String(w.zh || '').split(/[；;]/)[0])}</span>${icon('next',15)}</button>`;
+  }).join('');
+}
+
+function currentLesson() {
+  return state.days.find(x => x.date === state.selDay) || state.days[0];
+}
+
+function groupIds(group) {
+  if (group === 'single') return [];
+  if (group === 'today') return newToday(state.cards.values(), state.today, state.days.find(d => d.date === state.today));
+  const day = currentLesson();
+  return group === 'weak' ? day?.weak || [] : day?.new_words || [];
+}
+
+function renderLookup() {
+  const w = wordOf(state.lookup);
+  if (!w) { $('#dictionary').close(); $('#dict-body').replaceChildren(); return; }
+  const ids = groupIds(state.group);
+  const i = ids.indexOf(w.id);
+  const multi = i >= 0 && ids.length > 1;
+  const body = $('#dict-body');
+  body.innerHTML = `<div class="dict-head"><span id="dict-title">${multi ? (state.group === 'today' ? '今日新字' : '短文單字') : '單字詳解'}${multi ? '　'+(i+1)+' / '+ids.length : ''}</span>
+    ${multi ? `<div class="tools">${control('data-step="-1"','back','上一張') + control('data-step="1"','next','下一張')}</div>` : ''}</div>${wordCard(w)}`;
+}
+
+function lookup(id,group) {
+  if (!wordOf(id)) return;
+  state.lookup = id; state.group = group;
+  renderLookup();
+  const modal = $('#dictionary');
+  if (!modal.open) modal.showModal();
+  $('#dict-body').scrollTop = 0;
+}
+function stepCard(n) {
+  const ids = groupIds(state.group), i = ids.indexOf(state.lookup);
+  if (i < 0 || ids.length < 2) return;
+  lookup(ids[(i+n+ids.length)%ids.length],state.group);
+  $('#dictionary [data-step="'+n+'"]')?.focus({preventScroll:true});
+}
+
+let lastAnchor = null;
+function showPeek(id, anchor) {
+  state.peek = state.peek === id ? null : id;
+  for (const b of document.querySelectorAll('[data-peek]')) b.setAttribute('aria-expanded', b.dataset.peek === state.peek);
+  $('#peek').innerHTML = peekHtml();
+  $('#passage-box').classList.toggle('looking', !!state.peek);
+  if (!state.peek) return;
+  lastAnchor = anchor;
+  if (anchor.textContent.toLowerCase() !== (wordOf(id)?.word || '').toLowerCase()) {
+    const form = document.createElement('p');
+    form.className = 'meta form-in-passage';
+    form.textContent = '文中用法　' + anchor.textContent;
+    $('.peek').prepend(form);
+  }
+  const peek = $('.peek');
+  if (getComputedStyle(peek).position === 'fixed') {
+    const area = anchor.getBoundingClientRect(), top = peek.getBoundingClientRect().top;
+    if (area.bottom > top - 28) window.scrollBy(0, Math.ceil(area.bottom - top + 60));
+  } else $('.reading-side').scrollTop = 0;
+}
+function closePeek() {
+  showPeek(null);
+  if (lastAnchor?.isConnected) lastAnchor.focus({preventScroll:true});
+  lastAnchor = null;
+}
+
+// A gap is one occurrence, not a headword. Revealing it never creates a review event.
+function practiceList(segments) {
+  return segments.filter(s => s.target).map((s,i) => {
+    const solved = state.opened.has(i+1);
+    return `<button data-locate="${i+1}" class="${solved ? 'solved' : ''}" aria-label="跳到第 ${i+1} 格${solved ? '，' + esc(s.text) : ''}">${solved ? esc(s.text) : i+1}</button>`;
+  }).join('');
+}
+function solveHole(el) {
+  const n = Number(el.dataset.hole);
+  state.opened.add(n);
+  const d = currentLesson();
+  const segments = annotate(d.passage_en, passageMatcher(d));
+  const before = el.getBoundingClientRect().top;
+  $('.passage').innerHTML = passageHtml(segments);
+  const revealed = [...$('.passage').querySelectorAll('mark, .hole')][n-1];
+  const btn = revealed.querySelector('button');
+  revealed.tabIndex = -1;
+  (btn || revealed).focus({preventScroll:true});
+  window.scrollBy(0,revealed.getBoundingClientRect().top - before);
+  $('#progress-list').innerHTML = practiceList(segments);
+  $('#solved').textContent = state.opened.size;
+  if (!document.querySelector('.hole')) $('#restart').hidden = false;
+  if (btn && matchMedia('(min-width:741px)').matches) { state.peek = null; showPeek(btn.dataset.peek, btn); }
+  else showPeek(null);
 }
 
 function renderDay() {
-  const d = state.days.find((x) => x.date === state.selDay) || state.days[0];
-  $('#days').innerHTML = state.days.map((x) => `<button data-day="${esc(x.date)}" aria-pressed="${x === d}">${x.date === state.today ? '今天' : esc(x.date.slice(5).replace('-', '/'))}</button>`).join('');
-  const nav = $('#lesson-nav');
-  if (nav) nav.innerHTML = d ? `<div class="lesson-nav"><h3>${d.date === state.today ? '今天的教材' : esc(d.date) + ' 教材'}</h3>
-    ${d.passage_en ? '<a href="#passage-box" data-jump="passage-box">直接讀短文 ↓</a>' : ''}</div>
-    ${!state.selDay && d.date !== state.today ? '<p class="note">尚未讀到今天的教材，以下顯示最近一期。</p>' : ''}` : '';
-  const selected = $('#days [aria-pressed=true]');
-  if (selected) $('#days').scrollLeft = Math.max(0, selected.offsetLeft - $('#days').offsetLeft - 8);
+  const d = currentLesson(), recent = state.days[0];
+  const ids = groupIds('today');
+  $('#fresh-count').textContent = ids.length;
+  $('#newwords').innerHTML = ids.length ? wordList(ids,'today') :
+    `<div class="empty">${state.loaded ? state.plan?.skipped ? '今天已暫停新字。' : '今天尚未排入新字。' : '讀取中…'}
+    ${state.plan ? '<button class="link" data-dialog="plan">查看新字安排</button>' : ''}</div>`;
+  const plan = state.plan;
+  $('#intake').innerHTML = plan ? `<p>${esc(intakeText(plan))}</p>
+    <p class="note">共用教材每日五字。你的新字優先從待學佇列排入，跳過時會保留今天已操作過的字。</p>
+    <div class="btns">${plan.skipped ? '<button class="primary" data-intake="resume">恢復今天的新字</button>' :
+    `<button data-intake="skip">今天跳過新字</button><button class="primary" data-intake="more" ${plan.target >= 30 ? 'disabled' : ''}>多學 3 個</button>`}</div>` :
+    '<p class="note">連線並讀取今日計畫後即可調整。</p>';
   if (!d) {
-    $('#newwords').innerHTML = `<p class="empty">${state.loaded ? '還沒有任何課程。排程每天早上 6:51 會在這裡加入 5 個新字。' : esc(state.status)}</p>`;
-    $('#passage-box').innerHTML = '';
-    renderIntake(null);
+    $('#days').replaceChildren();
+    $('#p-new').innerHTML = $('#passage-box').innerHTML = `<p class="empty">${state.loaded ? '目前沒有教材。' : esc(state.status)}</p>`;
     return;
   }
-  renderIntake(d);
-  $('#newwords').innerHTML = (d.new_words || []).map((id) => wordCard(wordOf(id))).join('');
+  const desc = day => `<p class="eyebrow">${esc(topics[day.topic] || day.topic)} <span>·</span> ${esc(day.hook?.source || 'Daily Vocab')} <span>·</span> ${esc(day.date.slice(5).replace('-','/'))}</p>`;
+  $('#p-new').innerHTML = `<a href="#reading" data-latest class="story">
+    ${desc(recent)}<h3 lang="en">${esc(recent.hook?.title || '短文練習')}</h3>
+    <p class="excerpt" lang="en">${marked(recent.passage_en)}</p>
+    <span class="more">閱讀短文 ${icon('arrow',17)}</span></a>`;
+  // Avoid building the full inflection matcher and article on every grade.
+  if ($('#v-reading').hidden) return;
+  const at = state.days.indexOf(d);
+  $('#days').innerHTML = `${control('data-issue="1" '+(at === state.days.length-1 ? 'disabled' : ''),'back','前一期')}
+    <label class="issue">${icon('calendar',18)}${esc(d.date.replaceAll('-',' / '))}${icon('down',16)}
+      <select id="issues" aria-label="選取最近 30 期教材">${state.days.map(x=>`<option value="${esc(x.date)}" ${x === d ? 'selected' : ''}>${esc(x.date)} · ${esc(topics[x.topic] || x.topic)} · ${esc(x.hook?.title)}</option>`).join('')}</select>
+    </label>${control('data-issue="-1" '+(!at ? 'disabled' : ''),'next','後一期')}`;
   const hk = d.hook || {}, u = safeUrl(hk.url);
-  const weak = (d.weak || []).map((id) => wordOf(id)).filter(Boolean);
-  $('#passage-box').innerHTML = d.passage_en ? `<h2>短文練習</h2>
-  ${hk.title ? `<p class="hook">新聞背景：${u ? `<a href="${esc(u)}">${esc(hk.title)}</a>` : esc(hk.title)}${hk.source ? `（${esc(hk.source)}）` : ''}</p>` : ''}
-  <p class="passage">${passageHtml(d)}</p>
-  <div id="peek" aria-live="polite">${peekHtml()}</div>
-  <p class="note">點一下標示的字可以看釋義與記憶狀態，虛線底線是之前學過的字。${spk(d.passage_en, '整篇短文')}</p>
-  ${d.passage_zh ? `<details><summary>顯示中文翻譯</summary><p>${esc(d.passage_zh)}</p></details>` : ''}
-  ${weak.length ? `<p class="note">短文中也重複使用了較常忘記的舊字：${weak.map(label).join('、')}</p>` : ''}` : '';
+  const words = d.new_words || [], weak = d.weak || [];
+  const segments = annotate(d.passage_en, passageMatcher(d));
+  const total = segments.filter(s => s.target).length;
+  const practice = state.mode === 'practice' && total > 0;
+  const box = $('#passage-box');
+  box.classList.toggle('looking',!!state.peek);
+  box.classList.toggle('plain',state.mode === 'plain');
+  box.classList.toggle('practice',practice);
+  box.style.setProperty('--reading-size', state.font + 'px');
+  box.innerHTML = `<article class="panel reader">
+    ${desc(d)}<h2 lang="en">${esc(hk.title || '短文練習')}</h2>
+    ${!at && d.date !== state.today ? '<p class="note">尚未讀到今天的教材，目前顯示最近一期。</p>' : ''}
+    <div class="rtools">
+      <div class="modes" role="group" aria-label="閱讀模式">${[['marked','標記'],['plain','純文字'],['practice','挖空']].map(([mode, name]) =>
+        `<button data-mode="${mode}" aria-pressed="${state.mode === mode}" ${mode === 'practice' && !total ? 'disabled' : ''}>${name}</button>`).join('')}</div>
+      <div class="tools">${practice ? '' : spk(d.passage_en, '整篇短文') + `<button class="ghost" id="translate" aria-expanded="${state.translated}" aria-controls="translation">${icon('translate',17)}中譯</button>`}
+        <button class="icon-btn" data-font="-2" aria-label="A− 縮小字級" ${state.font<=16?'disabled':''}>A−</button>
+        <button class="icon-btn" data-font="2" aria-label="A+ 放大字級" ${state.font>=30?'disabled':''}>A+</button>
+      </div>
+    </div>
+    ${practice ? `<div class="practice-note"><span>點空格揭曉，再點查字。練習不計分。</span>
+      <b role="status"><span id="solved">${state.opened.size}</span> / ${total}</b></div>` : ''}
+    <p class="passage" lang="en">${passageHtml(segments)}</p>
+    ${practice ? `<button class="primary" id="restart" ${state.opened.size < total ? 'hidden' : ''}>再練一次 ${icon('undo')}</button>` : ''}
+    <div id="translation" ${state.translated && !practice?'':'hidden'}><p>${esc(d.passage_zh)}</p>
+      <button class="link" id="collapse-translation">收起中譯</button></div>
+    <div class="reader-foot"><span>${state.mode === 'marked' ? '點選標記或虛線底線的字查看釋義。' : practice ? '點選揭曉的單字查看釋義。' : '切換到「標記」即可看到可查詢的單字。'}</span>
+    ${u ? `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">原文來源 ${icon('external',15)}</a>` : ''}</div>
+    </article>
+    <aside class="reading-side">
+      <div id="peek" aria-live="polite">${peekHtml()}</div>
+      ${practice ? `<section class="panel"><h2>挖空練習</h2><p class="meta">點選編號或已揭曉的字，回到文中對應的位置。</p>
+        <div id="progress-list">${practiceList(segments)}</div></section>` : ''}
+      <div class="panel fresh" ${practice ? 'hidden' : ''}><h2>${icon('book')}本期單字</h2>${wordList(words,'lesson')}
+      ${weak.length ? `<h3>延伸複習</h3>${wordList(weak,'weak')}` : ''}</div>
+    </aside>`;
 }
 
-// What the member started today, and the controls to learn more or skip (R10, R11).
-function renderIntake(d) {
-  const box = $('#intake');
-  const p = state.plan;
-  if (!p || (state.selDay && d && d.date !== state.today)) { box.innerHTML = ''; return; }
-  const lesson = new Set(d?.date === state.today ? d.new_words : []);
-  const extra = [...state.cards.values()]
-    .filter((c) => c.introduced_on === state.today && !lesson.has(c.word_id))
-    .map((c) => wordOf(c.word_id)).filter(Boolean);
-  box.innerHTML = `<p class="note intake">${esc(intakeText(p))}</p>
-  <div class="btns tight">
-    ${p.skipped ? '<button data-intake="resume">恢復今天的新字</button>'
-      : `<button data-intake="more">多學 3 個</button><button data-intake="skip">今天跳過新字</button>`}
-  </div>
-  ${extra.length ? `<h3>今天另外開始學的字</h3><p class="note">以下是從待學佇列排入的字，包含自己加的字或過往教材。</p>
-    <div class="grid">${extra.map(wordCard).join('')}</div><h3>共用教材</h3>` : ''}`;
+function selectIssue(date) {
+  state.selDay = date;
+  state.peek = null; state.translated = false; state.opened.clear();
+  if (state.mode === 'practice') state.mode = 'marked';
+  renderDay();
 }
+
 
 function pill(c) {
   if (c.archived) return '<span class="pill">已封存</span>';
@@ -405,7 +611,16 @@ function requestStatus(r) {
 function renderBank() {
   $('#chips').innerHTML = Object.entries(FILTERS).map(([k, v]) =>
     `<button data-f="${k}" aria-pressed="${state.filter === k}">${v}</button>`).join('');
-  const rows = bankRows({ words: state.words, cards: state.cards, requests: state.requests }, state.filter, state.query);
+  const pending = state.filter === 'pending';
+  const queued = state.filter === 'queued';
+  for (const o of $('#sort').options) o.disabled = queued && ['lapses','due'].includes(o.value);
+  if (queued && $('#sort').selectedOptions[0].disabled) $('#sort').value = 'alpha';
+  $('#sort').hidden = $('#mask').hidden = pending;
+  $('#mask').innerHTML = icon(state.mask ? 'hide' : 'eye') + (state.mask ? '顯示釋義' : '隱藏釋義');
+  $('#mask').setAttribute('aria-pressed',state.mask);
+  $('#thead').innerHTML = pending ? '<tr><th>單字</th><th>備註</th><th colspan="2">狀態</th><th>操作</th></tr>' :
+    '<tr><th>單字</th><th>中文</th><th>狀態</th><th>下次複習</th><th>忘記次數</th></tr>';
+  const rows = sortRows(bankRows(state,state.filter,state.query), pending ? 'alpha' : $('#sort').value);
   $('#tb-empty').hidden = rows.length > 0;
   const size = 50;
   state.page = Math.min(state.page, Math.max(0, Math.ceil(rows.length / size) - 1));
@@ -426,7 +641,7 @@ function renderBank() {
     const row = c
       ? `<td data-l="狀態">${pill(c)}</td><td class="d" data-l="下次複習">${c.suspended || c.archived ? '—' : rel(c.due)}</td><td class="n" data-l="忘記次數">${+c.lapses || 0}</td>`
       : `<td data-l="狀態"><span class="pill">待學</span></td><td class="d" data-l="下次複習">—</td><td class="n" data-l="忘記次數">—</td>`;
-    return `<tr class="row" data-open="${esc(w.id)}" tabindex="0" aria-expanded="${state.openId === w.id}"><td class="w" data-l="單字">${label(w)}</td><td data-l="中文">${esc(w.zh)}</td>${row}</tr>`
+    return `<tr class="row" data-open="${esc(w.id)}" ><td class="w" data-l="單字"><button class="row-open" aria-expanded="${state.openId === w.id}">${icon('down',16)}${label(w)}</button></td><td data-l="中文">${state.mask && state.openId !== w.id ? '<span class="obscured">點選揭曉</span>' : esc(w.zh)}</td>${row}</tr>`
       + (state.openId === w.id ? `<tr class="det"><td colspan="5">${wordCard(w)}</td></tr>` : '');
   }).join('');
 }
@@ -482,7 +697,7 @@ function calibrationHtml(rows) {
   ${used.map((r) => {
     const few = Number(r.n) < 20;
     const diff = r.actual - r.predicted;
-    return `<tr class="${few ? 'few' : ''}"><td>${pct(r.lo)}–${pct(r.hi)}</td><td class="n">${r.n}</td><td class="n">${pct(r.predicted)}</td>
+    return `<tr class="${few ? 'few' : ''}"><td>${pct(r.lo)}–${pct(r.hi)}</td><td class="n">${Number(r.n)}</td><td class="n">${pct(r.predicted)}</td>
       <td class="n">${pct(r.actual)}</td><td class="n">${diff >= 0 ? '+' : '−'}${pct(Math.abs(diff))}</td></tr>`;
   }).join('')}
   <tr class="sum"><td>全部</td><td class="n">${total}</td><td class="n">${pct(avg('predicted'))}</td><td class="n">${pct(avg('actual'))}</td><td></td></tr>
@@ -504,6 +719,7 @@ async function loadCalibration() {
 // The add-word form doubles as the editor for an open request.
 function fillAddForm(r) {
   state.editingReq = r ? r.id : null;
+  $('#aw-title').textContent = r ? '修改生字' : '加入生字';
   $('#aw-input').value = r ? r.input : '';
   $('#aw-sentence').value = r ? r.sentence || '' : '';
   $('#aw-url').value = r ? r.url || '' : '';
@@ -525,12 +741,12 @@ async function submitAddForm() {
   try {
     if (state.editingReq) {
       const r = await api.updateRequest(state.editingReq, f);
-    if (token !== revision) return;
+      if (token !== revision) return;
       state.requests = state.requests.map((x) => (x.id === r.id ? r : x));
       toast('已修改，下一次排程會重新處理');
     } else {
       const r = await api.addWord(f);
-    if (token !== revision) return;
+      if (token !== revision) return;
       state.requests = [r, ...state.requests];
       if (r.status === 'done') {
         const c = state.cards.get(r.word_id);
@@ -538,6 +754,7 @@ async function submitAddForm() {
       } else toast(`已加入 ${f.input}，排程會補齊教材`);
     }
     fillAddForm(null);
+    $('#add-dialog').close();
   } catch (e) {
     failed('儲存');
   } finally {
@@ -546,22 +763,31 @@ async function submitAddForm() {
   renderBank();
 }
 
-const VIEWS = ['today', 'words', 'settings'];
+const VIEWS = ['today', 'reading', 'words', 'settings'];
 
 function route() {
+  document.body.classList.remove('focused');
+  for (const d of document.querySelectorAll('dialog[open]')) d.close();
+  window.scrollTo(0,0);
   const v = VIEWS.find((x) => location.hash === '#' + x) || 'today';
   for (const x of VIEWS) {
     $('#v-' + x).hidden = v !== x;
     $('#nav-' + x).setAttribute('aria-current', v === x ? 'page' : 'false');
   }
-  renderFigures();
+  renderFigures(); renderReview();
+  if (v === 'reading') renderDay();
+  else { state.peek = null; lastAnchor = null; }
   if (v === 'settings') { renderSettings(); loadCalibration(); }
-  if (v === 'words') renderBank();
+  if (v === 'words') {
+    renderBank();
+    $('#chips [aria-pressed=true]')?.scrollIntoView({block:'nearest',inline:'nearest'});
+  }
 }
 
 function render() {
-  $('#today').textContent = state.today.replace(/-/g, ' / ') + '　台北時間';
+  $('#today').textContent = fullDate(state.today);
   renderSync(); renderFigures(); renderReview(); renderClinic(); renderDay(); renderTabs();
+  if ($('#dictionary').open) renderLookup();
   if (!state.loaded || !$('#v-words').hidden) renderBank();
   renderSettings();
 }
@@ -729,6 +955,7 @@ async function intake(action) {
       : await api.setIntake({ skip: action === 'skip' });
     if (token !== revision) return;
     state.plan = plan;
+    $('#plan').close();
   } catch (e) { failed('更新新字數量'); }
   state.busy = false;
   await load();
@@ -801,6 +1028,11 @@ function ensureQueue() {
 function hydrate(data) {
   state.words = new Map(data.words.map((w) => [w.id, w]));
   state.cards = new Map(data.cards.map((c) => [c.word_id, withPending(c)]));
+  if (!data.days.some(d => d.date === state.selDay)) state.selDay = null;
+  const nextDay = data.days.find(d => d.date === state.selDay) || data.days[0];
+  if (currentLesson()?.passage_en !== nextDay?.passage_en) {
+    state.peek = null; state.translated = false; state.opened.clear(); state.mode = 'marked';
+  }
   state.days = data.days;
   state.plan = data.savedAt && dayOf(data.savedAt) !== state.today ? null : data.plan;
   matcherCache.key = '';
@@ -877,7 +1109,7 @@ function checkDay() {
   if (now === state.today) return false;
   state.today = now;
   state.queue = null; state.qi = 0; state.undo = []; state.selDay = null;
-  state.plan = state.peek = null;
+  state.plan = state.peek = null; state.translated = false; state.mode = 'marked'; state.opened.clear();
   state.hint = -1; state.revealed = false;
   ensureQueue(); render();
   if (state.session) load();
@@ -906,25 +1138,125 @@ async function signOut() {
 // ---------------------------------------------------------------- wiring
 
 function showApp(on) {
+  if (!on) {
+    for (const d of document.querySelectorAll('dialog[open]')) d.close();
+    document.body.classList.remove('focused');
+  }
   $('#auth').hidden = on;
   $('#app').hidden = !on;
   for (const x of document.querySelectorAll('.appbit')) x.hidden = !on;
 }
 
-document.addEventListener('click', (e) => {
-  const t = e.target.closest('button,tr.row');
+document.addEventListener('close', e => {
+  if (e.target.contains($('#toast'))) document.body.append($('#toast'));
+}, true);
+document.querySelectorAll('[data-icon]').forEach(el => { el.outerHTML = icon(el.dataset.icon); });
+// Turn pages on a deliberate horizontal swipe. Vertical scroll, zoom and selection stay native.
+let swipe = null;
+const pages = $('#dict-body');
+pages.addEventListener('touchstart', e => {
+  swipe = e.touches.length === 1 && !e.target.closest('button,a,summary') ? e.touches[0] : null;
+}, {passive:true});
+pages.addEventListener('touchcancel', () => { swipe = null; });
+pages.addEventListener('touchend', e => {
+  const start = swipe;
+  swipe = null;
+  if (!start || e.touches.length || !window.getSelection()?.isCollapsed) return;
+  const end = e.changedTouches[0];
+  const dx = end.clientX - start.clientX, dy = end.clientY - start.clientY;
+  if (Math.abs(dx) > Math.max(66, 2 * Math.abs(dy))) stepCard(dx > 0 ? -1 : 1);
+}, {passive:true});
+
+$('#dictionary').addEventListener('close', () => {
+  if ($('#dictionary').open) return;
+  state.lookup = null;
+  $('#dict-body').replaceChildren();
+});
+$('#add-dialog').addEventListener('close', () => {
+  if (state.editingReq) fillAddForm(null);
+});
+$('#days').addEventListener('change', e => selectIssue(e.target.value));
+$('#sort').addEventListener('change', () => { state.page = 0; renderBank(); });
+document.addEventListener('click', e => {
+  if (e.target.closest('.mast a[href^="#"]')?.hash === location.hash) {
+    e.preventDefault();
+    window.scrollTo(0,0);
+    return;
+  }
+  if (e.target.matches('dialog')) {
+    const rect = e.target.getBoundingClientRect();
+    if (e.clientX < rect.left || e.clientX > rect.right || e.clientY < rect.top || e.clientY > rect.bottom) e.target.close();
+  }
+  const t = e.target.closest('button,tr.row,[data-latest]');
+  if (!$('#v-reading').hidden && state.peek && !e.target.closest('.peek,dialog,[data-peek],[data-hole]')) showPeek(null);
   if (!t) return;
   const d = t.dataset;
-  if (d.jump) {
-    e.preventDefault();
-    if (d.jump === 'tab-new') selectTab('new');
-    const el = document.getElementById(d.jump);
-    el.focus({preventScroll:true}); el.scrollIntoView();
-  } else if (d.page) {
+  if ('latest' in d) { selectIssue(null); return; }
+  if ('close' in d) t.closest('dialog').close();
+  else if (d.dialog) document.getElementById(d.dialog).showModal();
+  else if (d.stat === 'review') { $('#review').focus({preventScroll:true}); $('#review').scrollIntoView({block:'nearest'}); }
+  else if (d.stat) {
+    state.page = 0; state.filter = d.stat; state.openId = null;
+    state.query = $('#q').value = ''; location.hash = 'words';
+  }
+  else if (t.id === 'see') {
+    const show = $('#password').type === 'password';
+    $('#password').type = show ? 'text' : 'password';
+    t.innerHTML = icon(show ? 'hide' : 'eye');
+    t.setAttribute('aria-label', show ? '隱藏密碼' : '顯示密碼');
+  }
+  else if (t.id === 'add') { $('#add-dialog').showModal(); $('#aw-input').focus(); }
+  else if (t.id === 'mask') {
+    state.mask = !state.mask; state.openId = null; renderBank();
+  }
+  else if (t.id === 'clear-search') {
+    $('#q').value = state.query = ''; state.filter = 'all'; state.page = 0; renderBank(); $('#q').focus();
+  }
+  else if (t.id === 'focus') focusMode(!document.body.classList.contains('focused'));
+  else if (d.lookup) lookup(d.lookup, d.group);
+  else if (d.step) stepCard(+d.step);
+  else if (d.issue) {
+    const next = state.days[state.days.indexOf(currentLesson()) + Number(d.issue)];
+    if (next) { selectIssue(next.date); $('#days [data-issue="'+d.issue+'"]:not(:disabled)')?.focus(); }
+  }
+  else if (d.font) {
+    state.font = Math.max(16,Math.min(30,state.font + Number(d.font)));
+    try { localStorage.setItem('vocab:font',String(state.font)); } catch {}
+    $('#passage-box').style.setProperty('--reading-size',state.font+'px');
+    for (const btn of document.querySelectorAll('[data-font]')) btn.disabled = Number(btn.dataset.font)<0 ? state.font<=16 : state.font>=30;
+  }
+  else if (t.id === 'translate' || t.id === 'collapse-translation') {
+    if (state.peek) showPeek(null);
+    state.translated = !state.translated;
+    $('#translate').setAttribute('aria-expanded',state.translated);
+    $('#translation').hidden = !state.translated;
+    if (state.translated) $('#translation').scrollIntoView({block:'start'});
+    else { $('#translate').focus({preventScroll:true}); $('.rtools').scrollIntoView({block:'nearest'}); }
+  }
+  else if (d.mode || t.id === 'restart') {
+    if (d.mode === state.mode) return;
+    state.mode = d.mode || 'practice';
+    state.translated = false; state.peek = null; state.opened.clear();
+    window.speechSynthesis?.cancel();
+    renderDay();
+    const mode = $('#passage-box [aria-pressed=true]');
+    mode.focus({preventScroll:true});
+    if (t.id === 'restart') $('.rtools').scrollIntoView({block:'start'});
+  }
+  else if (d.hole) solveHole(t);
+  else if (d.locate) {
+    const el = document.querySelectorAll('.passage mark,.passage .hole')[Number(d.locate)-1];
+    const target = el.querySelector('button') || el;
+    if (target.tagName === 'MARK') target.tabIndex = -1;
+    target.focus({preventScroll:true}); target.scrollIntoView({block:'center'});
+  }
+  else if (d.page) {
     state.page = Math.max(0, state.page + Number(d.page));
     state.openId = null; renderBank(); $('#bank-nav').scrollIntoView();
     $('#bank-nav button:not(:disabled)')?.focus({preventScroll:true});
-  } else if (t.id === 'reveal') { state.revealed = true; renderReview(); }
+  } else if (t.id === 'reveal') reveal();
+
+
   else if (t.id === 'hint') { state.hint = 0; renderReview(); }
   else if (t.id === 'hint-next') { state.hint++; renderReview(); }
   else if (d.say) speak(d.say);
@@ -938,26 +1270,48 @@ document.addEventListener('click', (e) => {
   else if (d.unarchive) manual('unarchive', d.unarchive, `已取消封存 ${wordOf(d.unarchive)?.word || ''}`);
   else if (d.fb) feedback(d.wid, d.fb);
   else if (d.intake) intake(d.intake);
-  else if (d.reqEdit) fillAddForm(state.requests.find((r) => r.id === d.reqEdit));
-  else if (d.reqDel) removeRequest(d.reqDel);
+  else if (d.reqEdit) { $('#add-dialog').showModal(); fillAddForm(state.requests.find((r) => r.id === d.reqEdit)); }
+  else if (d.reqDel && confirm('確定刪除這筆生字申請？')) removeRequest(d.reqDel);
   else if (t.id === 'aw-cancel') fillAddForm(null);
   else if (d.relearn) manual('relearn', d.relearn, `${wordOf(d.relearn)?.word || ''} 明天會再出現`);
-  else if (d.quiz) { if (!state.quizPick.has(d.quiz)) { state.quizPick.set(d.quiz, d.opt); renderClinic(); renderDay(); renderBank(); } }
-  else if (d.peek) { state.peek = state.peek === d.peek ? null : d.peek; renderDay(); }
-  else if ('peekClose' in d) { const id = state.peek; state.peek = null; renderDay(); document.querySelector(`[data-peek="${CSS.escape(id || '')}"]`)?.focus(); }
-  else if (d.day) { state.selDay = d.day; state.peek = null; renderDay(); }
+  else if (d.quiz) { if (!state.quizPick.has(d.quiz)) { state.quizPick.set(d.quiz, d.opt); renderClinic(); renderDay(); renderBank(); if (state.lookup) renderLookup(); } }
+  else if (d.peek) showPeek(d.peek, t);
+  else if ('peekClose' in d) closePeek();
   else if (d.tab) selectTab(d.tab);
   else if (d.deck) { const deck = $('#deck'); if (deck) deckTo(deckFirst(deck) + Number(d.deck)); }
   else if (d.f) {
-    state.page = 0; state.filter = d.f;
+    state.page = 0; state.openId = null; state.filter = d.f;
     for (const b of document.querySelectorAll('#chips button')) b.setAttribute('aria-pressed', b === t);
     renderBank();
     $('#chips [aria-pressed=true]')?.focus();
-  } else if (d.open) { state.openId = state.openId === d.open ? null : d.open; renderBank(); }
+  } else if (d.open || t.matches('.row-open')) toggleRow(t.closest('tr.row'));
 });
+
+function toggleRow(row) {
+  const id = row.dataset.open;
+  state.openId = state.openId === id ? null : id;
+  renderBank();
+  const current = $('#tb [data-open="' + CSS.escape(id) + '"]');
+  current?.querySelector('button')?.focus({preventScroll:true});
+  if (current && state.openId && (current.getBoundingClientRect().bottom > innerHeight - 180 || current.getBoundingClientRect().top < 0))
+    current.scrollIntoView({block:'start'});
+}
 
 document.addEventListener('keydown', (e) => {
   if (e.isComposing || e.repeat || e.target.matches('input,textarea,select') || (e.key === ' ' && e.target.closest('button,summary,a'))) return;
+  if (e.metaKey || e.ctrlKey || e.altKey || $('#app').hidden) return;
+  if (document.querySelector('dialog[open]')) {
+    if ($('#dictionary').open && ['ArrowLeft','ArrowRight'].includes(e.key)) {
+      e.preventDefault(); stepCard(e.key === 'ArrowLeft' ? -1 : 1);
+    }
+    return;
+  }
+  if (e.key === '/') {
+    e.preventDefault();
+    if (location.hash !== '#words') location.hash = 'words';
+    requestAnimationFrame(() => { route(); $('#q').focus(); $('#q').select(); });
+    return;
+  }
   if (e.target.matches('[role=tab]') && ['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) {
     e.preventDefault();
     const tabs = ['new', 'clinic'], i = tabs.indexOf(e.target.dataset.tab);
@@ -965,16 +1319,15 @@ document.addEventListener('keydown', (e) => {
     selectTab(tabs[j], true);
     return;
   }
-  if (e.key === 'Enter' && e.target.matches('tr.row')) {
-    state.openId = state.openId === e.target.dataset.open ? null : e.target.dataset.open; renderBank(); return;
-  }
-  if (e.key === 'Escape' && state.peek) { state.peek = null; renderDay(); return; }
-  if ($('#app').hidden) return;
+  if (e.key === 'Escape' && state.peek && !$('#v-reading').hidden) { closePeek(); return; }
+  if ($('#v-today').hidden) return;
+  if (e.key.toLowerCase() === 'f') { focusMode(!document.body.classList.contains('focused')); return; }
+  if (e.key === 'Escape' && document.body.classList.contains('focused')) { focusMode(false); return; }
+  if (e.key.toLowerCase() === 'z' && state.undo.length) { undo(); return; }
   const { queue, qi } = state;
-  if (location.hash === '#words' || location.hash === '#settings' || !queue || qi >= queue.length) return;
-  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  if (!queue || qi >= queue.length || $('#review').getBoundingClientRect().bottom < 0) return;
   const w = wordOf(queue[qi]);
-  if (e.key === ' ' && !state.revealed) { e.preventDefault(); state.revealed = true; renderReview(); }
+  if (e.key === ' ' && !state.revealed) { e.preventDefault(); reveal(); }
   else if (e.key === 's' || e.key === 'S') { if (w) speak(w.word || w.slug); }
   else if (!state.revealed && (e.key === 'h' || e.key === 'H')) {
     if (w && hintPool(w, state.cards.get(queue[qi])).length) { state.hint = state.hint < 0 ? 0 : state.hint + 1; renderReview(); }
@@ -1013,11 +1366,15 @@ onVoices(() => { if (state.loaded) render(); });
 
 $('#auth-form').addEventListener('submit', async (e) => {
   e.preventDefault();
+  if (!api.ready()) { location.reload(); return; }
   const email = $('#email').value.trim(), password = $('#password').value;
   const msg = $('#auth-msg');
   if (!email || !password) { msg.textContent = '請輸入 email 與密碼。'; return; }
   msg.textContent = '登入中…';
-  const { error } = await api.signIn(email, password);
+  $('#signin').disabled = true;
+  const { error } = await api.signIn(email, password).catch(() => ({error: Error('network')}));
+  $('#signin').disabled = false;
+  if (!error) msg.textContent = '';
   if (error) {
     msg.textContent = error.message === 'Email not confirmed' ? '這個 email 還沒確認，請先點確認信的連結。'
       : online() ? '登入失敗：email 或密碼錯誤。' : '目前離線，無法登入。';
@@ -1049,6 +1406,7 @@ async function handleSession(s) {
     if (state.uid !== s.user.id || !state.outbox) return;
     state.session = s;
     $('#password').value = '';
+    if ($('#password').type === 'text') $('#see').click();
     showApp(true);
     if (!state.loaded) state.status = '讀取中…';
     render();
@@ -1065,7 +1423,10 @@ const started = api.init(s => { void handleSession(s); });
 if (!started) {
   openOffline().then((ok) => {
     if (ok) return;
-    state.status = '無法載入 Supabase 程式庫，請檢查網路後重新整理。';
-    showApp(true); render();
+    showApp(false);
+    $('#auth-msg').textContent = '連線失敗，無法載入登入服務。';
+    $('#signin').type = 'button';
+    $('#signin').textContent = '重新連線';
+    $('#signin').onclick = () => location.reload();
   });
 }

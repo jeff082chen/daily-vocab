@@ -8,21 +8,20 @@
 <link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="manifest" href="manifest.webmanifest">
-<meta name="theme-color" content="#101418">
+<meta name="theme-color" content="#fbfaf6">
 <meta name="referrer" content="strict-origin-when-cross-origin">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700&family=Newsreader:opsz,wght@6..72,400;6..72,600&family=Noto+Sans+TC:wght@400;600&display=swap" rel="stylesheet">
+<script src="theme.js"></script>
+<link rel="stylesheet" href="base.css">
 <link rel="stylesheet" href="research/style.css">
 </head>
 <body data-page="report">
-<header class="band"><div class="wrap">
-  <div class="top">
-    <div><h1>AI 研究摘要</h1><p class="sub">每 5 天更新一次 · 台北時間</p></div>
-    <nav aria-label="主要頁面"><a href="./">英文單字本</a><a href="research.html" aria-current="page">最新摘要</a><a href="research-history.html">歷史紀錄</a></nav>
-  </div>
-</div></header>
-<main class="band content"><div class="wrap">
-  <p id="status" class="state" role="status">讀取登入狀態中…</p>
+<header class="mast"><div class="wrap top"><a class="brand" href="./" aria-label="Daily Vocab 每日英文單字本"><svg class="logo" aria-hidden="true" viewBox="0 0 44 40" width="40" height="38">
+<circle fill="#f3793c" cx="22" cy="13" r="10"/>
+<path d="M2 13Q13 13 22 21 31 13 42 13V31Q30 31 22 38 14 31 2 31Z" fill="currentColor"/>
+<path d="M2 13Q13 13 22 21 31 13 42 13M5 19Q14 20 22 26 30 20 39 19M5 25Q14 26 22 32 30 26 39 25" stroke="var(--surface)" stroke-width="2" fill="none"/></svg>Daily Vocab</a><nav aria-label="主要頁面"><a href="./">回單字本</a><a href="research.html" aria-current="page">最新摘要</a><a href="research-history.html">歷史紀錄</a></nav><button class="icon-btn theme" data-theme-switch aria-label="切換色彩模式"><svg aria-hidden="true" viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path class="moon" d="M20.7 14A9 9 0 0 1 10 3.3 9 9 0 1 0 20.7 14Z"/><path class="sun" d="M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg></button></div></header>
+<main class="wrap content">
+<div class="landscape"><p class="dateline">每 5 天更新一次　·　台北時間</p><h1>AI 研究摘要</h1></div>
+<p id="status" class="state" role="status">讀取登入狀態中…</p>
   <form id="login" class="login" hidden>
     <h2>登入</h2>
     <p class="meta">使用單字本的帳號登入。研究摘要只開放給已授權的帳號閱讀。</p>
@@ -37,7 +36,7 @@
     <p class="note"><a href="research-history.html">瀏覽歷史摘要與搜尋研究項目</a></p>
   </section>
   <button id="retry" type="button" hidden>重新讀取</button>
-</div></main>
+</main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0/dist/umd/supabase.js"></script>
 <script type="module" src="research/app.js"></script>
 </body>

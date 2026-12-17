@@ -6,7 +6,7 @@
 
 | 元件 | 位置 | 職責 |
 | --- | --- | --- |
-| 網頁 | `index.html`、`js/*.js`、`sw.js`、`manifest.webmanifest`（GitHub Pages，無 build，可安裝的 PWA） | 登入、複習與評分、閱讀每日教材、單字庫、設定、離線使用 |
+| 網頁 | `index.html`、`base.css`、`desk.css`、`theme.js`、`assets/`、`js/*.js`、`sw.js`、`manifest.webmanifest`（GitHub Pages，無 build，可安裝的 PWA） | 登入、複習與評分、閱讀每日教材、單字庫、設定、離線使用 |
 | 資料庫 | Supabase Postgres，`supabase/migrations/` | 教材目錄、每人的評分紀錄與排程狀態、FSRS 計算、權限 |
 | 參數擬合 | ChatGPT 每月排程「Daily Vocab FSRS 參數擬合」，指示在 `schedule/optimizer.md`，程式在 `scripts/fit_fsrs.py` | 每月 1 日用官方 optimizer 擬合個人參數（R36） |
 | 排程任務 | ChatGPT 排程「Daily Vocab 每日教材」，指示在 `schedule/chatgpt-daily.md`，教材規格見 `schedule/prompt.md` | 每天 06:51 選字、寫教材、補齊使用者加的字、製作頑固字特訓、通知 Jeffrey |
@@ -99,9 +99,15 @@
 
 註冊採邀請制：在 Supabase 後台關閉公開註冊，由 Jeffrey 以「Invite user」寄出邀請。網頁只有登入。註冊與外洩密碼防護均為後台設定，未納入 migration。2026-12-17 由 Supabase Advisor 確認外洩密碼防護未開啟。[官方文件](https://supabase.com/docs/guides/auth/password-security#password-strength-and-leaked-password-protection) 標明需 Pro 以上方案，因此維持 N6 免費方案時，R35 尚未達成。
 
+## 前端導覽與顯示
+
+`js/app.js` 使用 `#today`、`#reading`、`#words`、`#settings` 切換畫面。`js/edition.js` 負責日期格式、圖示、排序、個人今日新字清單與已排定的七日複習量。新字取個人卡片 `introduced_on` 等於台北今天且未封存的項目，與教材重疊的字沿用當期順序。七日圖以 `due` 按日分組，排除暫停與封存。兩者皆為顯示用途，不介入 FSRS 或攝取量計算。
+
+`base.css` 與 `theme.js` 共用於單字本和研究頁。`desk.css` 只用於單字本。`vocab:theme` 與 `vocab:font` 是裝置層級的顯示偏好，不含帳號或學習內容。專注模式、短文練習與遮義狀態留在記憶體，切換帳號時清除。
+
 ## 離線與同步（N2）
 
-- **App shell**：`sw.js` 在安裝時快取頁面、所有 `js/` 模組、圖示與固定版本的 supabase-js。自己網域的檔案採 network-first（三秒內沒回應就用快取），所以部署後一連線就會拿到新版；CDN 與字型採 cache-first。Supabase API 不經過 service worker。新增 `js/` 檔案時要同步加進 `sw.js` 的 `SHELL`，`tests/js/sw.test.js` 會檢查。
+- **App shell**：`sw.js` 在安裝時快取頁面、所有 `js/` 模組、樣式、主題程式、日夜插畫、圖示與固定版本的 supabase-js。自己網域的檔案採 network-first（三秒內沒回應就用快取），所以部署後一連線就會拿到新版；CDN 與字型採 cache-first。Supabase API 不經過 service worker。新增 `js/` 檔案時要同步加進 `sw.js` 的 `SHELL`，`tests/js/sw.test.js` 會檢查。
 - **讀取與顯示**：`js/api.js` 依唯一鍵排序，按實際回傳數繼續取下一頁（每頁請求 500 筆），比對 exact count 與唯一鍵，拒絕截斷的資料。每日教材只取最近 30 期。單字庫在完整篩選後分頁。切換帳號會重設畫面及表單，過期載入結果不再套用。
 - **資料副本**：每次成功載入後，把整份資料存在 IndexedDB（`js/store.js`，鍵為 `snap:<user id>`）。下次開啟時先顯示副本再向伺服器更新；讀取失敗時繼續使用副本，頁首會標示「離線中」與副本的時間。
 - **事件佇列**（`js/outbox.js`）：評分、本來就會、封存等事件先寫入 IndexedDB 的佇列（`outbox:<user id>`），畫面立即依事件更新（`applyEvent`，下次複習日取自伺服器先算好的 `preview`），再依序送出 `record_event`。網路或登入問題時保留並稍後重送；伺服器明確拒絕（SQLSTATE 22、23 類及 P0001）則略過並提示。事件 id 在用戶端產生、伺服器 `on conflict do nothing`，重送不會重複計算；伺服器依 `reviewed_at` 重播，多裝置的事件交錯時結果與時間順序一致。
@@ -112,7 +118,8 @@
 
 ## 閱讀與朗讀（R39、R40）
 
-- 短文中的目標字與使用者有卡片的字都可以點選，下方顯示釋義、目前狀態與記得的機率（`my_cards.retrievability`）。比對在 `js/lemma.js`：每個字產生常見規則變化（-s、-es、-ed、-ing、-er、-est 與 y→ies、重複子音、字尾 e 等），片語只變化第一個字；不規則變化（took、went）不會比對到。
+- 標記模式中可點選目標字與使用者有卡片的字，側欄或手機底部顯示釋義、目前狀態與記得的機率（`my_cards.retrievability`）。比對在 `js/lemma.js`：每個字產生常見規則變化（-s、-es、-ed、-ing、-er、-est 與 y→ies、重複子音、字尾 e 等），片語只變化第一個字；不規則變化（took、went）不會比對到。
+- 挖空模式以 `annotate` 的 `target` 片段在本期文章中的順序編號，揭曉後保留原文詞形。相同詞出現多次時各自揭曉。沒有可匹配的字卡仍能揭曉文字。切換文章或離開模式會清除揭曉紀錄。單字庫遮義及閱讀練習都不觸發 `record_event`。
 - 朗讀使用瀏覽器的 `speechSynthesis`，優先選本機的 en-US 聲音（`js/speech.js`）。裝置沒有語音合成，或聲音清單載入後沒有英文聲音時，按鈕不顯示。字卡標題、例句、整篇短文都有朗讀按鈕，複習時可按 S。
 
 ## 個人參數與校準（R36、R37）
@@ -128,7 +135,8 @@
 - `npm test`：前端純邏輯（日期、佇列、單字庫篩選、HTML 跳脫、事件佇列與離線套用、詞形比對、service worker 快取清單），以及研究頁的 Markdown 渲染安全性、連結過濾、分頁與模組隔離。
 - `npm run test:db`（`scripts/test-db.sh`）：建立暫時資料庫，依序套用 Supabase stub、v1 基準 schema、v1 測試資料與後續 migration，然後執行 `tests/db/*.test.sql`：FSRS 向量比對、遷移結果、重播與復原、RLS 隔離、排程函式、第二階段的新字攝取、自行加字、回饋與來源規範，第三階段的設定權限，第四階段的訓練資料、個人參數寫入與校準，以及 AI 研究摘要的存檔函式、讀者權限與 RPC（`research.test.sql`）和歷史資料匯入（`research_import.test.sql`）。需要 Postgres 與 superuser（`PGHOST`、`PGUSER` 等環境變數）。
 - `python -m unittest discover tests/py`：以模擬的評分紀錄驗證擬合程式（需先安裝 `scripts/requirements-fsrs.txt`）。
-- GitHub Actions（`.github/workflows/test.yml`）在每個 PR 執行以上三組測試。
+- GitHub Actions（`.github/workflows/test.yml`）在每個 PR 與推送到 main 時執行以上三組測試。
+- `tests/browser/study.py` 使用 Playwright、合成教材與模擬 API，在 320、390、820、1280 px 下測試學習、遮義、挖空、字卡、專注模式、切換帳號與研究頁，另測雙分頁離線評分、復原與重連。此測試排除 service worker，尚未納入 CI。
 - 瀏覽器流程（離線重新整理、恢復連線後同步、設定、匯出、短文點字、朗讀）以 Playwright 搭配模擬的 Supabase 手動驗證，尚未納入 CI。
 - AI 研究摘要的瀏覽器流程（登入、空資料、完整摘要、歷史搜尋與分頁、惡意內容、權限隔離、離線、跨分頁登出）同樣以 Playwright 手動驗證：模擬的 Supabase API 把每個請求轉成本機測試資料庫上以 `authenticated`／`anon` 角色執行的 SQL，所以權限與 RLS 是真實的；尚未納入 CI。
 
@@ -143,7 +151,7 @@
 | 排程 | ChatGPT（每日選字、每月擬合） | ChatGPT（每5天一次，06:57），指示 `schedule/ai-research.md` |
 | 離線 | IndexedDB 副本與事件佇列 | 不在裝置上保存內容，離線時提示需要連線 |
 
-研究頁只 import `js/config.js`（Supabase 網址與 publishable key），不載入 `js/app.js`，也不呼叫任何單字 RPC、IndexedDB、事件佇列或快捷鍵。單字本這邊唯一的改動是頁首多一個預設隱藏的「AI 研究摘要」連結：每次成功載入單字資料後呼叫 `research_access()`，結果為 true 才顯示；這個呼叫失敗時直接忽略，不影響載入與同步。
+研究頁共用全站外觀與導覽樣式，研究程式的跨目錄依賴只 import `js/config.js`（Supabase 網址與 publishable key），不載入 `js/app.js`，也不呼叫任何單字 RPC、IndexedDB、事件佇列或快捷鍵。單字本導覽列的「AI 研究」連結預設隱藏。每次成功載入單字資料後呼叫 `research_access()`，結果為 true 才顯示；這個呼叫失敗時直接忽略，不影響載入與同步。
 
 ### 資料庫
 
@@ -166,7 +174,7 @@ migration：`20261210114745_create_ai_research_digest.sql`（結構與存檔函�
 
 ### 不可信內容的渲染
 
-摘要內容由排程從網頁整理而來，視為不可信資料。`render.js` 只用 `createElement` 與文字節點建立 DOM，不解析 HTML，因此內容中的 `<script>`、`<img onerror>` 等都只會顯示為文字。支援的 Markdown 子集：標題、段落、項目與編號清單、引言、程式碼區塊、分隔線、簡單表格、粗體、斜體、行內程式碼、`[文字](https://…)` 與裸露的 https 網址。連結只接受不含帳密的 `https:` 網址，其他（`javascript:`、`data:`、`http:`）一律顯示為文字，外部連結加上 `rel="noopener noreferrer"`。`tests/js/research.test.js` 以沒有 HTML 解析器的假 DOM 驗證這些規則。
+本期目錄取自已渲染標題的純文字，使用本頁產生的章節序號，隨摘要一起清除。摘要內容由排程從網頁整理而來，視為不可信資料。`render.js` 只用 `createElement` 與文字節點建立 DOM，不解析 HTML，因此內容中的 `<script>`、`<img onerror>` 等都只會顯示為文字。支援的 Markdown 子集：標題、段落、項目與編號清單、引言、程式碼區塊、分隔線、簡單表格、粗體、斜體、行內程式碼、`[文字](https://…)` 與裸露的 https 網址。連結只接受不含帳密的 `https:` 網址，其他（`javascript:`、`data:`、`http:`）一律顯示為文字，外部連結加上 `rel="noopener noreferrer"`。`tests/js/research.test.js` 以沒有 HTML 解析器的假 DOM 驗證這些規則。
 
 ### 登入狀態
 
