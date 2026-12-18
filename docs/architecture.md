@@ -123,10 +123,10 @@
 | --- | --- |
 | 當天首次進入有角色的首頁 | 打招呼 |
 | 日常複習與閱讀 | 專注 |
-| 例句提示、挖空練習 | 思考 |
+| 例句提示、句意練習中 | 思考 |
 | 不記得、模糊、記得 | 沮喪、思考、開心 |
-| 頑固字特訓答錯、答對 | 沮喪、開心 |
-| 完成一輪複習、揭曉最後一格 | 開心 |
+| 頑固字特訓、句意練習答錯或答對 | 沮喪、開心 |
+| 完成一輪複習、答完最後一題句意 | 開心 |
 | 查字、點角色或開啟主題導讀 | 招牌動作 |
 | 在七人編輯部選取沮喪 | 顯示角色的小插曲，與評分無關 |
 
@@ -145,7 +145,8 @@
 ## 閱讀與朗讀（R39、R40）
 
 - 標記模式中可點選目標字與使用者有卡片的字，側欄或手機底部顯示釋義、目前狀態與記得的機率（`my_cards.retrievability`）。比對在 `js/lemma.js`：每個字產生常見規則變化（-s、-es、-ed、-ing、-er、-est 與 y→ies、重複子音、字尾 e 等），片語只變化第一個字；不規則變化（took、went）不會比對到。
-- 挖空模式以 `annotate` 的 `target` 片段在本期文章中的順序編號，揭曉後保留原文詞形。相同詞出現多次時各自揭曉。沒有可匹配的字卡仍能揭曉文字。切換文章或離開模式會清除揭曉紀錄。單字庫遮義及閱讀練習都不觸發 `record_event`。
+- 句意模式（R43）的題目存在 `days.comprehension`，每個目標字一題：`{slug, sentence, stem, answer, distractors[2], why}`。`private.check_comprehension` 要求 sentence 逐字出現在 passage_en、stem 含空格、三個選項互不相同，且新字與 weak 字各恰好一題。`publish_day` 可選擇性帶入題目，`private.save_comprehension(date, items, replace)` 用於補題或改題；歷史題目由 `supabase/data/comprehension_backfill.sql` 補上，句子由資料庫從原文切出，不改文章。
+- 前端 `js/comprehension.js` 濾掉不完整的題目，依字在文中首次出現的順序排題，答案位置在每次作答時以 `Math.random` 洗牌，不由模型決定。點文中任一個同字標記都開同一題；題目沿用查字的面板（桌面在側欄、窄螢幕為底部面板），可用 1–3 作答、Esc 關閉。作答紀錄只留在記憶體，切換教材、重新整理或「再練一次」即清除，不觸發 `record_event`。
 - 朗讀使用瀏覽器的 `speechSynthesis`，優先選本機的 en-US 聲音（`js/speech.js`）。裝置沒有語音合成，或聲音清單載入後沒有英文聲音時，按鈕不顯示。字卡標題、例句、整篇短文都有朗讀按鈕，複習時可按 S。
 
 ## 個人參數與校準（R36、R37）
@@ -159,10 +160,10 @@
 ## 測試
 
 - `npm test`：前端純邏輯（日期、佇列、單字庫篩選、HTML 跳脫、事件佇列與離線套用、詞形比對、學習夥伴主題與動作、service worker 快取清單），以及研究頁的 Markdown 渲染安全性、連結過濾、分頁與模組隔離。
-- `npm run test:db`（`scripts/test-db.sh`）：建立暫時資料庫，依序套用 Supabase stub、v1 基準 schema、v1 測試資料與後續 migration，然後執行 `tests/db/*.test.sql`：FSRS 向量比對、遷移結果、重播與復原、RLS 隔離、排程函式、第二階段的新字攝取、自行加字、回饋與來源規範，第三階段的設定權限，第四階段的訓練資料、個人參數寫入與校準，以及 AI 研究摘要的存檔函式、讀者權限與 RPC（`research.test.sql`）和歷史資料匯入（`research_import.test.sql`）。需要 Postgres 與 superuser（`PGHOST`、`PGUSER` 等環境變數）。
+- `npm run test:db`（`scripts/test-db.sh`）：建立暫時資料庫，依序套用 Supabase stub、v1 基準 schema、v1 測試資料與後續 migration，然後執行 `tests/db/*.test.sql`：FSRS 向量比對、遷移結果、重播與復原、RLS 隔離、排程函式、第二階段的新字攝取、自行加字、回饋與來源規範，第三階段的設定權限，第四階段的訓練資料、個人參數寫入與校準，句意題的驗證與補題（`comprehension.test.sql`），以及 AI 研究摘要的存檔函式、讀者權限與 RPC（`research.test.sql`）和歷史資料匯入（`research_import.test.sql`）。需要 Postgres 與 superuser（`PGHOST`、`PGUSER` 等環境變數）。
 - `python -m unittest discover tests/py`：以模擬的評分紀錄驗證擬合程式（需先安裝 `scripts/requirements-fsrs.txt`）。
 - GitHub Actions（`.github/workflows/test.yml`）在每個 PR 與推送到 main 時執行以上三組測試。
-- `tests/browser/study.py` 使用 Playwright、合成教材與模擬 API，在 320、390、820、1280 px 下測試學習、遮義、挖空、字卡、學習夥伴預覽與模式、匿名主題、研究陪讀與跨分頁偏好、專注模式、切換帳號與研究頁，另測雙分頁離線評分、復原與重連。375 × 667 觸控測試涵蓋長字卡、連續評分、最後一張的反應、特訓答錯、查字與研究導讀。此測試排除 service worker，尚未納入 CI。
+- `tests/browser/study.py` 使用 Playwright、合成教材與模擬 API，在 320、390、820、1280 px 下測試學習、遮義、句意練習、字卡、學習夥伴預覽與模式、匿名主題、研究陪讀與跨分頁偏好、專注模式、切換帳號與研究頁，另測雙分頁離線評分、復原與重連。375 × 667 觸控測試涵蓋長字卡、連續評分、最後一張的反應、特訓答錯、句意練習的表情、查字與研究導讀。此測試排除 service worker，尚未納入 CI。
 - 瀏覽器流程（離線重新整理、恢復連線後同步、設定、匯出、短文點字、朗讀）以 Playwright 搭配模擬的 Supabase 手動驗證，尚未納入 CI。
 - AI 研究摘要的瀏覽器流程（登入、空資料、完整摘要、歷史搜尋與分頁、惡意內容、權限隔離、離線、跨分頁登出）同樣以 Playwright 手動驗證：模擬的 Supabase API 把每個請求轉成本機測試資料庫上以 `authenticated`／`anon` 角色執行的 SQL，所以權限與 RLS 是真實的；尚未納入 CI。
 

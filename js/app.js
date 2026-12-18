@@ -7,6 +7,7 @@ import { reconcileQueue, figures as countFigures, isKnown } from './queue.js';
 import { FILTERS, bankRows, intakeText } from './bank.js';
 import { Outbox, applyEvent } from './outbox.js';
 import { buildMatcher, annotate } from './lemma.js';
+import { lessonItems, shuffled, stemParts, score } from './comprehension.js';
 import { canSpeak, speak, onVoices } from './speech.js';
 import { store } from './store.js';
 import * as api from './api.js';
@@ -72,7 +73,10 @@ const initialState = () => ({
   settingsDirty: false,
   page: 0,
   lookup: null, group: null,
-  translated: false, mode: 'marked', opened: new Set(), font: readerFont(), mask: false,
+  translated: false, mode: 'marked', font: readerFont(), mask: false,
+  // Sentence comprehension (R43): items of the lesson in view, the member's picks and the option order
+  // of this attempt, both keyed by item index. Kept on this device only.
+  items: [], picks: new Map(), orders: new Map(), ask: null, lastResult: null,
 });
 const state = initialState();
 const companions = setupCompanions();
@@ -85,9 +89,15 @@ const showCover = followScene(api.coverTopic, topic => {
   $('#place-label').textContent = `${topics[topic]}　·　${editor.place}`;
 }, () => !$('#auth').hidden);
 
+const quizzing = () => state.mode === 'quiz' && state.items.length > 0;
 function updateReadingArt() {
-  const practice = state.mode === 'practice' && !!$('#solved');
-  companions.reading(currentLesson()?.topic, practice, practice && !$('.passage .hole'), !!state.peek);
+  const quiz = quizzing() && !!$('#quiz-score');
+  companions.reading(currentLesson()?.topic, quiz ? {quiz, result: state.lastResult, ...score(state.items, state.picks)} :
+    {looking: !!state.peek});
+}
+function resetReading(mode = 'marked') {
+  state.peek = null; state.translated = false; state.mode = mode;
+  state.picks.clear(); state.orders.clear(); state.ask = null; state.lastResult = null;
 }
 document.addEventListener('companionchange', () => {
   companions.home(state.days[0]?.topic, state);
@@ -439,16 +449,19 @@ function passageMatcher(d) {
 }
 
 function passageHtml(segments) {
-  let n = 0;
+  const quiz = quizzing();
   return segments.map((s) => {
     const t = esc(s.text);
-    if (s.target && state.mode === 'practice') {
-      n++;
-      if (!state.opened.has(n)) {
-        return `<button class="hole" data-hole="${n}" aria-label="揭曉第 ${n} 格"><span aria-hidden="true">${t}</span></button>`;
-      }
+    if (quiz) {
+      if (!s.target) return t;
+      const i = s.id ? state.items.findIndex(it => it.wordId === s.id) : -1;
+      if (i < 0) return `<mark>${t}</mark>`;
+      const pick = state.picks.get(i), it = state.items[i];
+      const result = pick == null ? '' : pick === it.answer ? ' ok' : ' bad';
+      return `<mark class="q${result}"><button class="lw" data-item="${i}" aria-expanded="${state.ask === i}"
+        aria-label="第 ${i+1} 題，${t}${result ? (result === ' ok' ? '，答對' : '，答錯') : ''}">${t}</button></mark>`;
     }
-    const btn = s.id && (s.target || state.mode !== 'practice') ? `<button class="lw" data-peek="${esc(s.id)}" aria-expanded="${state.peek === s.id}">${t}</button>` : t;
+    const btn = s.id ? `<button class="lw" data-peek="${esc(s.id)}" aria-expanded="${state.peek === s.id}">${t}</button>` : t;
     return s.target ? `<mark>${btn}</mark>` : btn;
   }).join('');
 }
@@ -461,7 +474,7 @@ function peekHtml() {
     <div>${headword(w)}</div>
     <div class="zh">${esc(w.zh)}</div><p class="def">${esc(w.en_def)}</p>
     <p class="meta">${cardStatus(c)}${c ? '　' + recall(c) : ''}</p>
-    <button class="link" data-lookup="${esc(w.id)}" data-group="${state.mode === 'practice' ? 'single' : 'lesson'}">完整字卡 ${icon('arrow',16)}</button>
+    <button class="link" data-lookup="${esc(w.id)}" data-group="lesson">完整字卡 ${icon('arrow',16)}</button>
     ${control('data-peek-close','close','關閉釋義')}</div>`;
 }
 
@@ -540,30 +553,92 @@ function closePeek() {
   lastAnchor = null;
 }
 
-// A gap is one occurrence, not a headword. Revealing it never creates a review event.
-function practiceList(segments) {
-  return segments.filter(s => s.target).map((s,i) => {
-    const solved = state.opened.has(i+1);
-    return `<button data-locate="${i+1}" class="${solved ? 'solved' : ''}" aria-label="跳到第 ${i+1} 格${solved ? '，' + esc(s.text) : ''}">${solved ? esc(s.text) : i+1}</button>`;
+// A question belongs to a word, not to one occurrence: every mark of that word opens it.
+// Picking an option never creates a review event.
+function progressHtml() {
+  return state.items.map((it, i) => {
+    const pick = state.picks.get(i), cls = pick == null ? '' : pick === it.answer ? 'ok' : 'bad';
+    return `<button data-item="${i}" class="${cls}" aria-pressed="${state.ask === i}"
+      aria-label="第 ${i+1} 題${cls ? (cls === 'ok' ? '，答對' : '，答錯') : ''}">${i+1}</button>`;
   }).join('');
 }
-function solveHole(el) {
-  const n = Number(el.dataset.hole);
-  state.opened.add(n);
-  const d = currentLesson();
-  const segments = annotate(d.passage_en, passageMatcher(d));
-  const before = el.getBoundingClientRect().top;
+function nextOpen(i) {
+  const n = state.items.length;
+  for (let k = 1; k <= n; k++) if (!state.picks.has((i + k) % n)) return (i + k) % n;
+  return null;
+}
+// Only the tested word stays emphasised when the sentence also marks other target words.
+function questionSentence(it) {
+  const w = wordOf(it.wordId);
+  const segments = w ? annotate(it.sentence, buildMatcher([{ id: w.id, word: w.word || w.slug }])) : [];
+  if (!segments.some(s => s.target && s.id === it.wordId)) return marked(it.sentence);
+  return segments.map(s => s.target && s.id === it.wordId ? `<em>${esc(s.text)}</em>` : esc(s.text)).join('');
+}
+function questionHtml() {
+  const i = state.ask, it = state.items[i];
+  if (!it) return '';
+  if (!state.orders.has(i)) state.orders.set(i, shuffled(it));
+  const pick = state.picks.get(i), correct = pick === it.answer;
+  const stem = stemParts(it.stem, pick == null ? null : it.answer).map(p => p.text != null ? esc(p.text) :
+    p.fill != null ? `<b class="fill">${esc(p.fill)}</b>` : '<span class="blank" aria-label="空格"></span>').join('');
+  const opts = state.orders.get(i).map((o, k) => {
+    const cls = pick == null ? '' : o === it.answer ? 'ok' : o === pick ? 'bad' : '';
+    return `<button data-pick="${k}" class="${cls}"${pick == null ? '' : ' aria-disabled="true"'}><kbd aria-hidden="true">${k+1}</kbd>${esc(o)}</button>`;
+  }).join('');
+  const next = pick == null ? null : nextOpen(i), w = wordOf(it.wordId);
+  return `<div class="peek question" role="region" aria-label="第 ${i+1} 題">
+    <p class="meta">句意　${i+1} / ${state.items.length}</p>
+    <p class="q-en" lang="en">${questionSentence(it)}</p>
+    <p class="q-zh">${stem}</p>
+    <div class="opts choice">${opts}</div>
+    ${pick == null ? '' : `<p class="why" role="status"><span><strong>${correct ? '答對了。' : `意思是「${esc(it.answer)}」。`}</strong>${esc(it.why)}</span></p>
+    <div class="q-foot">${w ? `<button class="link" data-lookup="${esc(w.id)}" data-group="single">${label(w)} 字卡 ${icon('arrow',16)}</button>` : '<span></span>'}
+      ${next != null ? `<button class="primary" data-item="${next}">下一題 ${icon('next',16)}</button>` :
+        `<button class="primary" id="restart">再練一次 ${icon('undo')}</button>`}</div>`}
+    ${control('data-peek-close','close','關閉題目')}</div>`;
+}
+function paintQuiz(focus) {
+  const segments = annotate(currentLesson().passage_en, passageMatcher(currentLesson()));
   $('.passage').innerHTML = passageHtml(segments);
-  const revealed = [...$('.passage').querySelectorAll('mark, .hole')][n-1];
-  const btn = revealed.querySelector('button');
-  revealed.tabIndex = -1;
-  (btn || revealed).focus({preventScroll:true});
-  window.scrollBy(0,revealed.getBoundingClientRect().top - before);
-  $('#progress-list').innerHTML = practiceList(segments);
-  $('#solved').textContent = state.opened.size;
-  if (!document.querySelector('.hole')) $('#restart').hidden = false;
-  if (btn && matchMedia('(min-width:741px)').matches) { state.peek = null; showPeek(btn.dataset.peek, btn); }
-  else showPeek(null);
+  $('#peek').innerHTML = questionHtml();
+  $('#progress-list').innerHTML = progressHtml();
+  const {answered, total} = score(state.items, state.picks);
+  $('#quiz-score').textContent = `${answered} / ${total}`;
+  $('#passage-box').classList.toggle('looking', state.ask != null);
+  updateReadingArt();
+  if (focus) (focus === 'anchor' ? $(`.passage [data-item="${state.ask}"]`) : $(focus))?.focus({preventScroll:true});
+}
+function askItem(i, anchor) {
+  i = Number(i);
+  if (!state.items[i]) return;
+  const fromPassage = !!anchor?.closest('.passage');
+  state.ask = fromPassage && state.ask === i ? null : i;
+  state.lastResult = null;
+  paintQuiz();
+  const mark = $(`.passage [data-item="${i}"]`);
+  if (state.ask == null) { mark?.focus({preventScroll:true}); return; }
+  const sheet = $('.peek');
+  if (getComputedStyle(sheet).position === 'fixed') {
+    // Keep the word's sentence in view above the sheet on narrow screens.
+    const area = mark?.getBoundingClientRect(), top = sheet.getBoundingClientRect().top;
+    if (area && (area.bottom > top - 28 || area.top < 0)) window.scrollBy(0, Math.ceil(area.bottom - top + 60));
+  } else $('.reading-side').scrollTop = 0;
+  (fromPassage ? mark : $('.peek [data-pick="0"]'))?.focus({preventScroll:true});
+}
+function pickOption(k) {
+  const i = state.ask, it = state.items[i];
+  if (!it || state.picks.has(i)) return;
+  const choice = state.orders.get(i)?.[Number(k)];
+  if (choice == null) return;
+  state.picks.set(i, choice);
+  state.lastResult = choice === it.answer ? 'ok' : 'bad';
+  paintQuiz('.peek .q-foot .primary');
+}
+function closeQuestion() {
+  const i = state.ask;
+  state.ask = null; state.lastResult = null;
+  paintQuiz();
+  $(`.passage [data-item="${i}"]`)?.focus({preventScroll:true});
 }
 
 function renderDay() {
@@ -600,10 +675,13 @@ function renderDay() {
   const hk = d.hook || {}, u = safeUrl(hk.url);
   const words = d.new_words || [], weak = d.weak || [];
   const segments = annotate(d.passage_en, passageMatcher(d));
-  const total = segments.filter(s => s.target).length;
-  const practice = state.mode === 'practice' && total > 0;
+  state.items = lessonItems(d, wordOf, segments.filter(s => s.target));
+  if (state.ask != null && !state.items[state.ask]) state.ask = null;
+  if (state.mode === 'quiz' && !state.items.length) resetReading();
+  const practice = quizzing();
+  const total = state.items.length, {answered} = score(state.items, state.picks);
   const box = $('#passage-box');
-  box.classList.toggle('looking',!!state.peek);
+  box.classList.toggle('looking',!!state.peek || state.mode === 'quiz' && state.ask != null);
   box.classList.toggle('plain',state.mode === 'plain');
   box.classList.toggle('practice',practice);
   box.style.setProperty('--reading-size', state.font + 'px');
@@ -611,27 +689,26 @@ function renderDay() {
     ${desc(d)}<h2 lang="en">${esc(hk.title || '短文練習')}</h2>
     ${!at && d.date !== state.today ? '<p class="note">尚未讀到今天的教材，目前顯示最近一期。</p>' : ''}
     <div class="rtools">
-      <div class="modes" role="group" aria-label="閱讀模式">${[['marked','標記'],['plain','純文字'],['practice','挖空']].map(([mode, name]) =>
-        `<button data-mode="${mode}" aria-pressed="${state.mode === mode}" ${mode === 'practice' && !total ? 'disabled' : ''}>${name}</button>`).join('')}</div>
+      <div class="modes" role="group" aria-label="閱讀模式">${[['marked','標記'],['plain','純文字'],['quiz','句意']].map(([mode, name]) =>
+        `<button data-mode="${mode}" aria-pressed="${state.mode === mode}" ${mode === 'quiz' && !total ? 'disabled title="這一期還沒有句意題"' : ''}>${name}</button>`).join('')}</div>
       <div class="tools">${practice ? '' : spk(d.passage_en, '整篇短文') + `<button class="ghost" id="translate" aria-expanded="${state.translated}" aria-controls="translation">${icon('translate',17)}中譯</button>`}
         <button class="icon-btn" data-font="-2" aria-label="A− 縮小字級" ${state.font<=16?'disabled':''}>A−</button>
         <button class="icon-btn" data-font="2" aria-label="A+ 放大字級" ${state.font>=30?'disabled':''}>A+</button>
       </div>
     </div>
-    ${practice ? `<div class="practice-note"><span>點空格揭曉，再點查字。練習不計分。</span>
-      <b role="status"><span id="solved">${state.opened.size}</span> / ${total}</b></div>` : ''}
+    ${practice ? `<div class="practice-note"><span>點標記的字，讀完整句，選出它在句中的意思。練習不計分。</span>
+      <b role="status" aria-label="已作答"><span id="quiz-score">${answered} / ${total}</span></b></div>` : ''}
     <p class="passage" lang="en">${passageHtml(segments)}</p>
-    ${practice ? `<button class="primary" id="restart" ${state.opened.size < total ? 'hidden' : ''}>再練一次 ${icon('undo')}</button>` : ''}
     <div id="translation" ${state.translated && !practice?'':'hidden'}><p>${esc(d.passage_zh)}</p>
       <button class="link" id="collapse-translation">收起中譯</button></div>
-    <div class="reader-foot"><span>${state.mode === 'marked' ? '點選標記或虛線底線的字查看釋義。' : practice ? '點選揭曉的單字查看釋義。' : '切換到「標記」即可看到可查詢的單字。'}</span>
+    <div class="reader-foot"><span>${state.mode === 'marked' ? '點選標記或虛線底線的字查看釋義。' : practice ? '作答後可從題目開啟字卡。' : '切換到「標記」即可看到可查詢的單字。'}</span>
     ${u ? `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">原文來源 ${icon('external',15)}</a>` : ''}</div>
     </article>
     <aside class="reading-side">
       <div class="byline" hidden><div id="reading-art"></div></div>
-      <div id="peek" aria-live="polite">${peekHtml()}</div>
-      ${practice ? `<section class="panel"><h2>挖空練習</h2><p class="meta">點選編號或已揭曉的字，回到文中對應的位置。</p>
-        <div id="progress-list">${practiceList(segments)}</div></section>` : ''}
+      <div id="peek" aria-live="polite">${practice ? questionHtml() : peekHtml()}</div>
+      ${practice ? `<section class="panel"><h2>句意練習</h2><p class="meta">點選題號或文中標記的字作答。</p>
+        <div id="progress-list">${progressHtml()}</div></section>` : ''}
       <div class="panel fresh" ${practice ? 'hidden' : ''}><h2>${icon('book')}本期單字</h2>${wordList(words,'lesson')}
       ${weak.length ? `<h3>延伸複習</h3>${wordList(weak,'weak')}` : ''}</div>
     </aside>`;
@@ -640,8 +717,7 @@ function renderDay() {
 
 function selectIssue(date) {
   state.selDay = date;
-  state.peek = null; state.translated = false; state.opened.clear();
-  if (state.mode === 'practice') state.mode = 'marked';
+  resetReading(state.mode === 'quiz' ? 'marked' : state.mode);
   renderDay();
 }
 
@@ -1091,7 +1167,7 @@ function hydrate(data) {
   if (!data.days.some(d => d.date === state.selDay)) state.selDay = null;
   const nextDay = data.days.find(d => d.date === state.selDay) || data.days[0];
   if (currentLesson()?.passage_en !== nextDay?.passage_en) {
-    state.peek = null; state.translated = false; state.opened.clear(); state.mode = 'marked';
+    resetReading();
   }
   state.days = data.days;
   state.plan = data.savedAt && dayOf(data.savedAt) !== state.today ? null : data.plan;
@@ -1170,7 +1246,7 @@ function checkDay() {
   if (now === state.today) return false;
   state.today = now;
   state.queue = null; state.qi = 0; state.undo = []; state.selDay = null;
-  state.plan = state.peek = null; state.translated = false; state.mode = 'marked'; state.opened.clear();
+  state.plan = null; resetReading();
   state.hint = -1; state.revealed = false;
   ensureQueue(); render();
   if (state.session) load();
@@ -1250,7 +1326,9 @@ document.addEventListener('click', e => {
     if (e.clientX < rect.left || e.clientX > rect.right || e.clientY < rect.top || e.clientY > rect.bottom) e.target.close();
   }
   const t = e.target.closest('button,tr.row,[data-latest]');
-  if (!$('#v-reading').hidden && state.peek && !e.target.closest('.peek,dialog,.mini,[data-peek],[data-hole],[data-ask],[data-action-pose]')) showPeek(null);
+  const outside = !e.target.closest('.peek,dialog,.mini,[data-peek],[data-item],[data-ask],[data-action-pose]');
+  if (!$('#v-reading').hidden && outside && state.peek) showPeek(null);
+  if (!$('#v-reading').hidden && outside && state.mode === 'quiz' && state.ask != null && !e.target.closest('.modes,#restart')) closeQuestion();
   if (!t) return;
   const d = t.dataset;
   if ('latest' in d) { selectIssue(null); return; }
@@ -1299,21 +1377,15 @@ document.addEventListener('click', e => {
   }
   else if (d.mode || t.id === 'restart') {
     if (d.mode === state.mode) return;
-    state.mode = d.mode || 'practice';
-    state.translated = false; state.peek = null; state.opened.clear();
+    resetReading(d.mode || 'quiz');
     window.speechSynthesis?.cancel();
     renderDay();
-    const mode = $('#passage-box [aria-pressed=true]');
+    const mode = $('#passage-box .modes [aria-pressed=true]');
     mode.focus({preventScroll:true});
     if (t.id === 'restart') $('.rtools').scrollIntoView({block:'start'});
   }
-  else if (d.hole) solveHole(t);
-  else if (d.locate) {
-    const el = document.querySelectorAll('.passage mark,.passage .hole')[Number(d.locate)-1];
-    const target = el.querySelector('button') || el;
-    if (target.tagName === 'MARK') target.tabIndex = -1;
-    target.focus({preventScroll:true}); target.scrollIntoView({block:'center'});
-  }
+  else if (d.item) askItem(d.item, t);
+  else if (d.pick) pickOption(d.pick);
   else if (d.page) {
     state.page = Math.max(0, state.page + Number(d.page));
     state.openId = null; renderBank(); $('#bank-nav').scrollIntoView();
@@ -1340,7 +1412,7 @@ document.addEventListener('click', e => {
   else if (d.relearn) manual('relearn', d.relearn, `${wordOf(d.relearn)?.word || ''} 明天會再出現`);
   else if (d.quiz) pickAnswer(t);
   else if (d.peek) showPeek(d.peek, t);
-  else if ('peekClose' in d) closePeek();
+  else if ('peekClose' in d) state.mode === 'quiz' ? closeQuestion() : closePeek();
   else if (d.tab) selectTab(d.tab);
   else if (d.deck) { const deck = $('#deck'); if (deck) deckTo(deckFirst(deck) + Number(d.deck)); }
   else if (d.f) {
@@ -1382,6 +1454,10 @@ document.addEventListener('keydown', (e) => {
     const j = e.key === 'Home' ? 0 : e.key === 'End' ? tabs.length - 1 : (i + (e.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length;
     selectTab(tabs[j], true);
     return;
+  }
+  if (!$('#v-reading').hidden && state.mode === 'quiz' && state.ask != null) {
+    if (e.key === 'Escape') { closeQuestion(); return; }
+    if (['1', '2', '3'].includes(e.key) && !state.picks.has(state.ask)) { pickOption(+e.key - 1); return; }
   }
   if (e.key === 'Escape' && state.peek && !$('#v-reading').hidden) { closePeek(); return; }
   if ($('#v-today').hidden) return;

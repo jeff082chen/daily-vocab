@@ -53,10 +53,13 @@ test('quiz answers use the active editor with a happy or disappointed expression
   for (const bad of [null,'__proto__','../../unknown',['music']]) assert.equal(quizPortrait(bad,false),'');
 });
 
-test('the last blank celebrates even when desktop also opens the dictionary', () => {
-  assert.equal(readingPose(false,false,false), 1);
-  assert.equal(readingPose(true,false,false), 2);
-  assert.equal(readingPose(false,false,true), 4);
-  assert.equal(readingPose(true,true,true), 3);
-  assert.equal(readingPose(true,true,false), 3);
+test('comprehension answers react, the last answer celebrates and the dictionary keeps its own pose', () => {
+  assert.equal(readingPose(), 1);
+  assert.equal(readingPose({looking:true}), 4);
+  assert.equal(readingPose({quiz:true}), 2);
+  assert.equal(readingPose({quiz:true, looking:true}), 4);
+  assert.equal(readingPose({quiz:true, result:'ok'}), 3);
+  assert.equal(readingPose({quiz:true, result:'bad'}), 5);
+  assert.equal(readingPose({quiz:true, result:'bad', done:true}), 3);
+  assert.equal(readingPose({result:'bad'}), 1);
 });

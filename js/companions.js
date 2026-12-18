@@ -81,8 +81,11 @@ export function quizPortrait(topic, correct) {
   return `<span class="quiz-face" data-issue-art="${topic}" role="img" aria-label="${person.name} · ${poses[pose]}">
     <span class="portrait" data-pose="${pose}" style="--strip:url('assets/editors/${topic}.webp')"></span></span>`;
 }
-export function readingPose(practice, finished, looking) {
-  return finished ? 3 : looking ? 4 : practice ? 2 : 1;
+// Reading view: {quiz, done, looking, result} where result is the last comprehension answer ('ok' or 'bad').
+export function readingPose({quiz = false, done = false, looking = false, result = null} = {}) {
+  if (quiz && done) return 3;
+  if (quiz && result) return result === 'ok' ? 3 : 5;
+  return looking ? 4 : quiz ? 2 : 1;
 }
 
 // Each topic has one panorama and a single transparent strip of six poses.
@@ -181,7 +184,7 @@ export function setupCompanions() {
       slot.innerHTML = artwork(topic,pose,show,mode) + (show && !message ? title : '') +
         (message ? `<div class="guidance"><span>${mode==='light' ? `<b>${person.name}</b>` : ''}${text}</span>${action}</div>` : '');
     }
-    const quiet = slot.id === 'reading-art' ? ['','專注閱讀','挖空練習','練習完成'] :
+    const quiet = slot.id === 'reading-art' ? ['','專注閱讀','句意練習','練習完成','','再想想'] :
       [topics[topic],'單字複習','例句提示','複習完成'];
     mini(wrap,message ? text : result || quiet[pose] || person.signature);
   }
@@ -203,13 +206,21 @@ export function setupCompanions() {
     const line = ['先回想字義，再翻面。','試著自己造一句。','看看例句裡的前後文。','這輪完成了。來讀一篇短文吧！'][pose];
     paint(slot,id,pose,state.queue?.length ? line : '今天可以從短文開始。');
   }
-  function reading(topic, practice, complete, looking) {
+  // view: {quiz, done, looking, result, correct, total}; see readingPose.
+  function reading(topic, view = {}) {
     const id = topicOf(topic);
     if (!$('#v-reading').hidden) root.dataset.edition = id || '';
-    const pose = readingPose(practice,complete,looking);
-    const text = complete ? '全部揭曉了！再讀一遍完整的句子。' :
-      practice ? '先猜詞性，再回想單字。' : looking ? '把這個字放回原句讀一次。' : profiles[id]?.tip;
-    paint($('#reading-art'),id,pose,text);
+    const pose = readingPose(view);
+    let text = profiles[id]?.tip, result;
+    if (view.quiz && view.done) {
+      result = `答對 ${view.correct} / ${view.total}`;
+      text = view.correct === view.total ? '全部看懂了！再順著讀一遍全文。' : `完成了，答對 ${view.correct} 題。錯的那幾句，再回原文讀一次。`;
+    } else if (view.quiz && view.result) {
+      result = view.result === 'ok' ? '答對' : '答錯';
+      text = view.result === 'ok' ? '對，就是這個意思。' : profiles[id]?.miss + '回原句再讀一次。';
+    } else if (view.quiz) text = '點標記的字，讀完整句再選意思。';
+    else if (view.looking) text = '把這個字放回原句讀一次。';
+    paint($('#reading-art'),id,pose,text,result);
   }
   for (const view of [$('#v-today'),$('#v-reading')]) {
     view.addEventListener('click', e => {
@@ -242,7 +253,7 @@ export function setupCompanions() {
     const previous = studio.querySelector(':focus')?.dataset.choose;
     const faq = [[p.question,p.answer],
       ['怎麼開始複習？','先看英文，想想中文意思，再翻面。想不起來時可看例句提示，這次最高就評為「模糊」。'],
-      ['想試試挖空練習','打開「閱讀」，選「挖空」。先在心裡填答案，再點一下揭曉。練習不會改變你的複習日期。'],
+      ['想試試句意練習','打開「閱讀」，選「句意」。點標記的字，讀完整句，再從三個中文說法裡選出意思。練習不會改變你的複習日期。'],
       ['只想安靜閱讀','選「純文字」可以暫時隱藏標記。設定裡的「安靜陪伴」會關掉對話，選「關閉」還能把我藏起來。']];
     $('#studio-title').textContent = guide ? `問${p.name}` : '七人編輯部';
     const toggle = $('.light-preview',studio);
