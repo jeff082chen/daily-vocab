@@ -14,10 +14,10 @@
   --accent-day:#a23832;--accent-night:#ffb4a1;--glow:#ffe6d3;--shade:#301d32;--marker:#ffe095}
 :is([data-edition=taiwan-opinion],[data-issue-art=taiwan-opinion]){
   --accent-day:#74412c;--accent-night:#f2c39c;--glow:#f8e9d1;--shade:#2b211f;--marker:#f2d5ae}
-:root[data-edition]:not([data-edition=""]){
+:root[data-edition]:not([data-edition=""]),.cover[data-issue-art]{
   --brand:var(--accent-day);--dark:color-mix(in srgb,var(--brand),#000 18%);
   --tint:color-mix(in srgb,var(--brand) 10%,var(--surface));--highlight:var(--marker)}
-:root[data-theme=dark][data-edition]:not([data-edition=""]){
+:root[data-theme=dark][data-edition]:not([data-edition=""]),:root[data-theme=dark] .cover[data-issue-art]{
   --brand:var(--accent-night);--on:#191b22;--dark:color-mix(in srgb,var(--brand),white 18%);
   --tint:color-mix(in srgb,var(--brand) 14%,var(--surface));
   --highlight:color-mix(in srgb,var(--brand) 27%,#10131e)}
@@ -188,4 +188,20 @@ button.editor:focus-visible{outline-offset:-4px;outline-color:var(--note)}
   .landscape[data-issue-art=tech-stocks] .editor{height:121%;top:-3%}
   .landscape[data-issue-art=taiwan-opinion] .editor{height:118%}
   .landscape[data-issue-art=music] .editor[data-pose="3"]~.credit{display:none}
+}
+
+/* Give the middle of the wide panorama to the open side of the sign-in card. */
+#login-scene{--anchor:72%;color:var(--ink)}
+#login-scene[data-issue-art=taiwan],#login-scene[data-issue-art=markets]{--anchor:57%}
+#login-scene[data-issue-art=music]{--anchor:62%}
+#login-scene:before{content:none}
+#login-scene .vista:after{background:linear-gradient(90deg,#16142524,transparent 68%)}
+.postmark{position:absolute;bottom:24px;right:24px;display:flex;align-items:center;gap:7px;
+  z-index:1;border-radius:30px;background:#131925ba;backdrop-filter:blur(12px);
+  padding:8px 15px;font-size:13px;letter-spacing:.04em;color:white}
+#login-scene:not([data-issue-art]) .postmark{display:none}
+@media(max-width:740px){
+  #login-scene .vista{position:relative;aspect-ratio:2.1;--anchor:50%}
+  #login-scene .postmark{right:12px;bottom:10px;padding:5px 10px;font-size:12px}
+  #login-scene #auth-form{border-radius:0}
 }

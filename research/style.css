@@ -68,3 +68,29 @@ body[data-page=report] #reader{display:grid;grid-template-columns:minmax(0,1fr) 
   .content .landscape{min-height:120px}
   .content .landscape h1{font-size:25px}
 }
+
+/* The shared editorial strip stays inside the heading, away from the report. */
+.research-art{display:contents}
+#research-cover{min-height:196px}
+#research-cover .guidance{max-width:52%}
+#research-cover .credit{position:static;align-self:flex-start;color:var(--note);
+  background:none;backdrop-filter:none;padding:0;letter-spacing:.04em;font-size:14px}
+#research-cover .credit span:before{border-color:currentColor;opacity:.55}
+#research-cover .editor[data-pose="4"]~.credit{display:flex}
+#research-cover .ask{min-height:44px}
+#guide{width:min(440px,92vw);margin:auto;line-height:1.85}
+#guide::backdrop{background:#0a1c2390;backdrop-filter:blur(4px)}
+#guide h2{margin-bottom:12px;font-size:20px}
+#guide form{text-align:right;margin-top:16px}
+#login{margin:0 auto}
+@media(max-width:840px){
+  #research-cover{min-height:164px}
+  #research-cover .guidance{max-width:60%}
+}
+@media(max-width:600px){
+  #research-cover{min-height:146px}
+  #research-cover .dateline{font-size:11px;letter-spacing:0}
+  #research-cover .guidance{max-width:58%}
+  #research-cover .editor{right:4%}
+  #research-cover .credit{font-size:12px}
+}

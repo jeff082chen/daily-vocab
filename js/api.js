@@ -15,6 +15,7 @@ const must = ({ data, error }) => { if (error) throw error; return data; };
 export const signIn = (email, password) => sb.auth.signInWithPassword({ email, password });
 export const signOut = () => sb.auth.signOut();
 export const ready = () => !!sb;
+export const coverTopic = () => sb?.rpc('latest_lesson_topic');
 // Refreshes an expired session if the network allows; null when signed out.
 export const currentSession = async () => (await sb.auth.getSession()).data.session;
 

@@ -100,13 +100,17 @@ test('research pages stay separate from the vocabulary app and are in the offlin
     const html = read(page);
     assert.ok(html.includes('src="research/app.js"'));
     assert.ok(!html.includes('js/app.js'), 'does not boot the vocabulary app');
+    assert.ok(html.includes('href="companions.css"') && html.includes('id="research-cover"'));
     assert.ok(html.includes(lib), 'same pinned supabase-js as index.html');
   }
-  const code = ['research/app.js', 'research/render.js', 'research/model.js'].map(read).join('\n');
+  const code = ['research/app.js', 'research/render.js', 'research/model.js', 'research/cover.js', 'js/scenery.js'].map(read).join('\n');
   for (const name of ['start_todays_words', 'record_event', 'undo_event', 'loadAll', 'indexedDB', 'signOut', 'save_report', 'service_role'])
     assert.ok(!code.includes(name), name);
   const imports = [...code.matchAll(/^import .* from '([^']+)';$/gm)].map((m) => m[1]).sort();
-  assert.deepEqual(imports, ['../js/config.js', './model.js', './model.js', './render.js'], 'only the public config is shared');
+  assert.deepEqual(imports, ['../js/config.js', '../js/scenery.js', './cover.js', './model.js', './model.js', './render.js', './render.js'], 'only public config and isolated visuals are shared');
+  assert.ok(!/\.from\s*\(\s*['"](?:days|words|my_cards)['"]/.test(code));
+  assert.deepEqual([...new Set([...code.matchAll(/\brpc\('([a-z_]+)'/g)].map(m=>m[1]))].sort(),
+    ['latest_lesson_topic','research_access','research_archive','research_report','research_report_dates']);
   assert.ok(!/innerHTML|insertAdjacentHTML|outerHTML|document\.write/.test(code), 'no HTML string sinks');
   assert.ok(index.includes('id="nav-research" hidden'), 'the research link starts hidden');
 });

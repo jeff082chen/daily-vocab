@@ -103,11 +103,15 @@
 
 `js/app.js` 使用 `#today`、`#reading`、`#words`、`#settings` 切換畫面。`js/edition.js` 負責日期格式、圖示、排序、個人今日新字清單與已排定的七日複習量。新字取個人卡片 `introduced_on` 等於台北今天且未封存的項目，與教材重疊的字沿用當期順序。七日圖以 `due` 按日分組，排除暫停與封存。兩者皆為顯示用途，不介入 FSRS 或攝取量計算。
 
-`base.css` 與 `theme.js` 共用於單字本和研究頁。`desk.css` 只用於單字本。`vocab:theme` 與 `vocab:font` 是裝置層級的顯示偏好，不含帳號或學習內容。專注模式、短文練習與遮義狀態留在記憶體，切換帳號時清除。
+`base.css`、`theme.js`、`companions.css` 與 `js/scenery.js` 共用於單字本和研究頁。`desk.css` 只用於單字本。`vocab:theme` 與 `vocab:font` 是裝置層級的顯示偏好，不含帳號或學習內容。專注模式、短文練習與遮義狀態留在記憶體，切換帳號時清除。
 
-### 學習夥伴（R41）
+### 學習夥伴與公開場景（R41、R42）
 
 `js/companions.js` 只使用 `js/edition.js` 對應的七個主題鍵選取本機插畫與導讀。首頁取最新一期，閱讀頁取選定的一期。未知主題回到預設畫面。`vocab:companion` 記錄裝置偏好（`off`、預設 `quiet`、`light`、`full`），`vocab:greeted` 只記上次招呼的台北日期。角色問答是靜態文字，無遠端推論、評分或資料庫寫入。
+
+登入頁、AI 研究摘要和歷史紀錄透過 `public.latest_lesson_topic()` 取得最新教材主題。無參數的 SQL 函式以 `SECURITY INVOKER` 執行，使用在定義時綁定的 `private.latest_lesson_scene` 檢視表。檢視表依日期倒序只取第一列，僅輸出七個許可代碼之一，沒有教材或代碼不符時回傳 null。`anon` 和 `authenticated` 可執行函式。匿名角色不取得 `private` 的 USAGE 或 `days` 的讀取權。見 [migration](../supabase/migrations/20261217152226_public_lesson_scene.sql) 與 [權限測試](../tests/db/lesson_scene.test.sql)。
+
+`vocab:scene` 只留最新的有效主題代碼。回到分頁時若距上次檢查至少一分鐘，或連線恢復時會重新查詢。未取得結果時優先沿用裝置上的主題，沒有紀錄時預設為學院圖書館。瀏覽舊教材、預覽角色或開啟舊研究報告不改動全站主題。研究頁讀取內容與場景各自進行，角色只在授權讀者看到內容時顯示。場景、陪伴偏好及日夜模式皆支援跨分頁更新。
 
 每個主題在 `assets/editors/` 下有兩個 WebP。`<topic>-scene.webp` 上下排列日夜背景。`<topic>.webp` 依序放打招呼、專注、思考、開心、招牌動作、沮喪。`companions.css` 依原始畫布座標和個別輪廓裁切，換圖時也要檢查分界、髮尾、手與道具。動作由頁面事件切換，沒有定時播放。
 
@@ -152,22 +156,22 @@
 - `npm run test:db`（`scripts/test-db.sh`）：建立暫時資料庫，依序套用 Supabase stub、v1 基準 schema、v1 測試資料與後續 migration，然後執行 `tests/db/*.test.sql`：FSRS 向量比對、遷移結果、重播與復原、RLS 隔離、排程函式、第二階段的新字攝取、自行加字、回饋與來源規範，第三階段的設定權限，第四階段的訓練資料、個人參數寫入與校準，以及 AI 研究摘要的存檔函式、讀者權限與 RPC（`research.test.sql`）和歷史資料匯入（`research_import.test.sql`）。需要 Postgres 與 superuser（`PGHOST`、`PGUSER` 等環境變數）。
 - `python -m unittest discover tests/py`：以模擬的評分紀錄驗證擬合程式（需先安裝 `scripts/requirements-fsrs.txt`）。
 - GitHub Actions（`.github/workflows/test.yml`）在每個 PR 與推送到 main 時執行以上三組測試。
-- `tests/browser/study.py` 使用 Playwright、合成教材與模擬 API，在 320、390、820、1280 px 下測試學習、遮義、挖空、字卡、學習夥伴預覽與模式、專注模式、切換帳號與研究頁，另測雙分頁離線評分、復原與重連。此測試排除 service worker，尚未納入 CI。
+- `tests/browser/study.py` 使用 Playwright、合成教材與模擬 API，在 320、390、820、1280 px 下測試學習、遮義、挖空、字卡、學習夥伴預覽與模式、匿名主題、研究陪讀與跨分頁偏好、專注模式、切換帳號與研究頁，另測雙分頁離線評分、復原與重連。此測試排除 service worker，尚未納入 CI。
 - 瀏覽器流程（離線重新整理、恢復連線後同步、設定、匯出、短文點字、朗讀）以 Playwright 搭配模擬的 Supabase 手動驗證，尚未納入 CI。
 - AI 研究摘要的瀏覽器流程（登入、空資料、完整摘要、歷史搜尋與分頁、惡意內容、權限隔離、離線、跨分頁登出）同樣以 Playwright 手動驗證：模擬的 Supabase API 把每個請求轉成本機測試資料庫上以 `authenticated`／`anon` 角色執行的 SQL，所以權限與 RLS 是真實的；尚未納入 CI。
 
 ## AI 研究摘要（獨立子系統）
 
-與單字本共用 GitHub Pages、Supabase 專案、帳號與 service worker，其餘完全分開：
+研究頁與單字本共用 GitHub Pages、Supabase 專案、帳號、service worker 及主題外觀。研究資料與學習流程各自獨立。
 
 | | 單字本 | AI 研究摘要 |
 | --- | --- | --- |
-| 頁面與程式 | `index.html`、`js/*` | `research.html`、`research-history.html`、`research/app.js`（進入點）、`model.js`（純函式）、`render.js`（DOM）、`style.css` |
+| 頁面與程式 | `index.html`、`js/*` | `research.html`、`research-history.html`、`research/app.js`（進入點）、`model.js`（純函式）、`render.js`（DOM）、`cover.js`（主題與陪讀）、`style.css` |
 | 資料 | `public` 與 `private` schema | `ai_research` schema |
 | 排程 | ChatGPT（每日選字、每月擬合） | ChatGPT（每5天一次，06:57），指示 `schedule/ai-research.md` |
 | 離線 | IndexedDB 副本與事件佇列 | 不在裝置上保存內容，離線時提示需要連線 |
 
-研究頁共用全站外觀與導覽樣式，研究程式的跨目錄依賴只 import `js/config.js`（Supabase 網址與 publishable key），不載入 `js/app.js`，也不呼叫任何單字 RPC、IndexedDB、事件佇列或快捷鍵。單字本導覽列的「AI 研究」連結預設隱藏。每次成功載入單字資料後呼叫 `research_access()`，結果為 true 才顯示；這個呼叫失敗時直接忽略，不影響載入與同步。
+研究頁跨目錄只載入 `js/config.js`（公開連線設定）和 `js/scenery.js`（主題識別、插畫及顯示偏好）。研究頁不啟動 `js/app.js`，也不呼叫學習 RPC、IndexedDB、事件佇列或快捷鍵。單字本導覽列的「AI 研究」連結預設隱藏。每次成功載入單字資料後呼叫 `research_access()`，結果為 true 才顯示；這個呼叫失敗時直接忽略，不影響載入與同步。
 
 ### 資料庫
 
@@ -184,7 +188,7 @@ migration：`20261210114745_create_ai_research_digest.sql`（結構與存檔函�
 
 - 排程透過 Supabase 連接器以管理員身分執行 SQL，`save_report` 對 `anon`、`authenticated`、`service_role` 都沒有執行權限。「只透過 `save_report` 寫入、只動 `ai_research`」是 prompt 層的約定，與單字排程相同。
 - 瀏覽器（`authenticated`）對 `ai_research` 只有 schema `USAGE` 與 items、reports、report_items、readers 的 `SELECT`，沒有任何寫入權限，也讀不到 runs。四張表都啟用 RLS：讀者名單只能看到自己那一筆；其他三張表只有在讀者名單中的帳號才能讀。
-- 網頁只呼叫 `public` 中的四個唯讀 RPC：`research_access()`、`research_report(p_date)`、`research_report_dates(p_offset)`、`research_archive(p_offset, p_query, p_category)`。它們都是 `SECURITY INVOKER`，所以權限完全由上述 grant 與 RLS 決定；不在讀者名單的帳號呼叫時只會得到 false、null 或空陣列。`anon` 對這四個函式與 `ai_research` schema 都沒有權限。`ai_research` 不需要加入 Data API 的 exposed schemas。
+- 研究內容只透過 `public` 中的四個唯讀 RPC 取得：`research_access()`、`research_report(p_date)`、`research_report_dates(p_offset)`、`research_archive(p_offset, p_query, p_category)`。它們都是 `SECURITY INVOKER`，所以權限完全由上述 grant 與 RLS 決定；不在讀者名單的帳號呼叫時只會得到 false、null 或空陣列。`anon` 對這四個函式與 `ai_research` schema 都沒有權限。`ai_research` 不需要加入 Data API 的 exposed schemas。
 - 日期晚於今天（台北時間）的期數不會出現在最新摘要與日期列表中。歷史 RPC 每次最多回傳 51 筆（顯示 50 筆，多的一筆用來判斷是否還有下一頁），搜尋字串只取前 200 字並以 `strpos` 做不分大小寫的字面比對，`%`、`_` 不是萬用字元。
 - 新增或移除讀者只能由管理員直接修改 `ai_research.readers`。
 

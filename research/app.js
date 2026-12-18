@@ -1,7 +1,8 @@
 // Entry point of research.html and research-history.html. Independent of the vocabulary app: it shares the
 // Supabase project, the sign-in session (same origin, same storage key) and the service worker, but never
-// loads js/app.js, the outbox, IndexedDB copies or any vocabulary RPC. Sign-out stays on the vocabulary
-// settings page, which refuses while learning events are still waiting to sync.
+// loads js/app.js, the outbox, IndexedDB copies or learning RPCs. The public cover only requests a topic code.
+// Sign-out stays on the vocabulary settings page, which checks for unsynced events.
+import { setupCover } from './cover.js';
 import { SB_URL, SB_KEY } from '../js/config.js';
 import { taipeiDate, requestedDate, dateGiven, pageRows } from './model.js';
 import { node, renderMarkdown, dateCard, archiveCard } from './render.js';
@@ -26,7 +27,10 @@ const rpc = async (name, args = {}) => {
 function setStatus(text) { status.textContent = text || ''; status.hidden = !text; }
 const offlineText = '目前離線。研究摘要不會儲存在裝置上，連線後請重試。';
 
+let setReading = () => {};
+
 function clearReader() {
+  setReading(false);
   revision++; itemRevision++; ready = false;
   reader.hidden = true; retry.hidden = true;
   if (!isHistory) document.title = 'AI 研究摘要 · 每日英文單字本';
@@ -127,6 +131,7 @@ async function load() {
     } else await loadReport(token);
     if (token !== revision) return;
     reader.hidden = false; ready = true; setStatus('');
+    setReading(true);
     if (!isHistory && /^#section-\d+$/.test(location.hash)) $(location.hash.slice(1))?.scrollIntoView();
   } catch {
     if (token === revision) showError();
@@ -219,3 +224,6 @@ if (!window.supabase) {
   // Calls into supabase-js from inside its own callback can deadlock, so handle the event on the next tick.
   sb.auth.onAuthStateChange((_event, session) => setTimeout(() => handleSession(session), 0));
 }
+
+// The cover is public and never gates authentication or report rendering.
+setReading = setupCover(() => sb?.rpc('latest_lesson_topic'));

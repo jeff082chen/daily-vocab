@@ -2,59 +2,61 @@
 // interpolated into the artwork, guide or preview. All dialogue is written locally.
 import { topics, icon } from './edition.js';
 import { $ } from './util.js';
+import { editors, modes, modeKey as key, modeOf, topicOf, readPreference } from './scenery.js';
+export { modeOf, topicOf };
 
 export const profiles = {
   markets: {
-    name:'理央', roman:'Rio', role:'財經分析師', place:'曼哈頓辦公室',
-    signature:'展示走勢', line:'「先看這個轉折。那一天，市場原本以為會發生什麼事？」', mishap:'「盯著開盤價看了半天，才發現我開的是昨天的圖。」',
+    ...editors['markets'], roman:'Rio', role:'財經分析師',
+    line:'「先看這個轉折。那一天，市場原本以為會發生什麼事？」', mishap:'「盯著開盤價看了半天，才發現我開的是昨天的圖。」',
     bio:'在紐約開盤前泡好第一杯咖啡。理央的筆記總是分成兩欄，一邊是數字，一邊是市場原先的預期。',
     tip:'先分清楚，哪句是數據，哪句是預測？',
     question:'數字一多，要怎麼讀？',
     answer:'我會把數字旁的動詞一起圈起來。rose to 5% 表示終點是 5%，rose by 5% 則說明增幅。再回頭找比較的基準。'
   },
   'tech-stocks': {
-    name:'凜', roman:'Rin', role:'軟體工程師', place:'雲端工作室',
-    signature:'戴上耳機', line:'「等我把降噪打開。好了，現在只剩我們跟這段程式了。」', mishap:'「查了半小時的音效驅動程式。嗯，耳機沒電了。」',
+    ...editors['tech-stocks'], roman:'Rin', role:'軟體工程師',
+    line:'「等我把降噪打開。好了，現在只剩我們跟這段程式了。」', mishap:'「查了半小時的音效驅動程式。嗯，耳機沒電了。」',
     bio:'習慣戴上耳機，邊讀財報邊拆解技術。凜最喜歡在產品發表後回頭翻工程團隊的原始說明。',
     tip:'找出產品做得到什麼、還在計畫什麼。',
     question:'怎麼判斷技術進度？',
     answer:'我會先找時間和動詞。plans to launch 是計畫，has begun testing 是開始測試，is available 才表示已經能用了。'
   },
   taiwan: {
-    name:'晴', roman:'Haru', role:'國際記者', place:'台北山徑',
-    signature:'捕捉瞬間', line:'「先別動！剛好有一束光落在你翻開的那一頁。」', mishap:'「我拍到日出的那一秒了。至少，我以為我有按到快門。」',
+    ...editors['taiwan'], roman:'Haru', role:'國際記者',
+    line:'「先別動！剛好有一束光落在你翻開的那一頁。」', mishap:'「我拍到日出的那一秒了。至少，我以為我有按到快門。」',
     bio:'晴把相機和綠色筆記本放在同一個包裡。她每天最喜歡做的事，是比較各地記者為同一則新聞下的標題。',
     tip:'讀到引述時，留意是誰在說話。',
     question:'怎麼讀懂新聞裡的立場？',
     answer:'先把引述和報導分開。said 常用來轉述，warned 表示提醒風險，denied 表示否認。試著把動詞換成 said，看看少了什麼語氣。'
   },
   'ethics-psych-gender': {
-    name:'小春', roman:'Koharu', role:'心理學研究生', place:'學院圖書館',
-    signature:'遞出一杯茶', line:'「先喝一口吧。那一段我也讀了兩遍，第二遍才有不同的想法。」', mishap:'「夾在書裡的那朵花……好像跟著上一本書還回去了。」',
+    ...editors['ethics-psych-gender'], roman:'Koharu', role:'心理學研究生',
+    line:'「先喝一口吧。那一段我也讀了兩遍，第二遍才有不同的想法。」', mishap:'「夾在書裡的那朵花……好像跟著上一本書還回去了。」',
     bio:'小春愛坐在能看到庭院的窗邊。她在書頁間夾著乾燥花，也習慣在結論旁寫下另一種可能的解釋。',
     tip:'看看作者把結論說得多肯定。',
     question:'研究結果可以推論到哪裡？',
     answer:'我會留意 may、suggest 和 be associated with。它們保留了不確定性。讀完一句，再問自己，這裡描述的是關聯，還是因果？'
   },
   music: {
-    name:'詩音', roman:'Shion', role:'合唱團員', place:'音樂廳',
-    signature:'引導合唱', line:'「和我一起吸氣。這一句的尾音，我們留到最後一拍再收。」', mishap:'「剛剛那個獨唱……其實是我早進了一拍。」',
+    ...editors['music'], roman:'Shion', role:'合唱團員',
+    line:'「和我一起吸氣。這一句的尾音，我們留到最後一拍再收。」', mishap:'「剛剛那個獨唱……其實是我早進了一拍。」',
     bio:'詩音會在合唱譜上標註每個母音的顏色。排練結束後，她常留在最後一排，讀同一場演出的不同樂評。',
     tip:'試著把句子的重音和停頓讀出來。',
     question:'怎麼讀樂評裡的形容詞？',
     answer:'我會先找形容詞修飾的是聲音、詮釋，還是作品。像 restrained 放在演奏上，有時是在稱讚節制，有時是在嫌表現太保守。讀讀下一句的轉折。'
   },
   film: {
-    name:'杏', roman:'Anzu', role:'漫畫與動畫編輯', place:'放映工作室',
-    signature:'完稿展示', line:'「第三格的伏筆看到了嗎？嘿嘿，再翻回第一格看看！」', mishap:'「我剛畫完最後一格。然後才想起來，今天一次都沒按過儲存。」',
+    ...editors['film'], roman:'Anzu', role:'漫畫與動畫編輯',
+    line:'「第三格的伏筆看到了嗎？嘿嘿，再翻回第一格看看！」', mishap:'「我剛畫完最後一格。然後才想起來，今天一次都沒按過儲存。」',
     bio:'杏的筆記本總是畫滿分鏡。她喜歡把一整段影評濃縮成三格漫畫，再讀一次，看看有沒有漏掉最精彩的轉折。',
     tip:'把這段文字想成三個連續的鏡頭。',
     question:'長句裡塞了好多角色，怎麼辦？',
     answer:'試著先找出「誰做了什麼」，再把插入的補充說明接回去。看到 it、they 或 this 時，想想鏡頭現在對著誰。'
   },
   'taiwan-opinion': {
-    name:'文乃', roman:'Fumino', role:'評論編輯', place:'大稻埕咖啡館',
-    signature:'咖啡與觀點', line:'「這個『當然』倒是很有意思。你覺得，誰會不同意呢？」', mishap:'「又一篇說要『長話短說』的社論。已經第三版了。」',
+    ...editors['taiwan-opinion'], roman:'Fumino', role:'評論編輯',
+    line:'「這個『當然』倒是很有意思。你覺得，誰會不同意呢？」', mishap:'「又一篇說要『長話短說』的社論。已經第三版了。」',
     bio:'文乃習慣坐在老街的窗邊，把報紙折到社論那一頁。她的鋼筆常停在一句話開頭的「然而」。',
     tip:'先找作者同意的部分，再讀轉折。',
     question:'如何抓到社論真正的主張？',
@@ -63,15 +65,6 @@ export const profiles = {
 };
 
 export const poses = ['打招呼','專注','思考','開心','招牌動作','沮喪'];
-const modes = {
-  off:'保留主題場景與配色，隱藏角色和對話。',
-  quiet:'靜靜陪你複習和閱讀。點一下角色，看看她的招牌動作。',
-  light:'依學習階段顯示一句提示，不會跳出對話。',
-  full:'點選角色或「問」按鈕，閱讀預先編寫的主題導讀與學習問答。'
-};
-const key = 'vocab:companion';
-export const modeOf = value => typeof value === 'string' && Object.hasOwn(modes,value) ? value : 'quiet';
-export const topicOf = topic => typeof topic === 'string' && Object.hasOwn(profiles,topic) ? topic : null;
 export function reviewPose({queue,qi,hint,revealed}, greet) {
   if (queue?.length && qi >= queue.length) return 3;
   if (hint >= 0) return 2;
@@ -79,10 +72,6 @@ export function reviewPose({queue,qi,hint,revealed}, greet) {
 }
 export function readingPose(practice, finished, looking) {
   return finished ? 3 : looking ? 4 : practice ? 2 : 1;
-}
-
-function readPreference() {
-  try { return modeOf(localStorage.getItem(key)); } catch { return 'quiet'; }
 }
 
 // Each topic has one panorama and a single transparent strip of six poses.
@@ -129,17 +118,6 @@ export function setupCompanions() {
   };
   window.addEventListener('storage', e => {
     if (e.key === key || e.key === null) { setMode(readPreference()); refresh(); }
-  });
-
-  // A new worker may claim a page after the browser has already drawn its
-  // first issue. Let that worker cache only the art the reader is seeing.
-  if ('serviceWorker' in navigator) navigator.serviceWorker?.addEventListener('controllerchange', () => {
-    const topic = topicOf(root.dataset.edition);
-    if (!topic || document.body.classList.contains('focused')) return;
-    const files = mode === 'off' ? ['-scene'] : ['-scene',''];
-    for (const suffix of files) {
-      fetch(`assets/editors/${topic}${suffix}.webp`, {cache:'force-cache'}).catch(() => {});
-    }
   });
 
   function paint(slot, topic, pose, text) {

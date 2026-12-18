@@ -33,9 +33,11 @@
 
 ## 學習夥伴
 
-首頁配合最新一期，閱讀頁跟著所選的教材切換。從[設定](https://jeff082chen.github.io/daily-vocab/#settings)進入「學習夥伴 → 七人編輯部」，可切換人物、六種動作和日夜場景。預覽不會改變教材、學習進度或全站外觀。
+首頁、登入頁、AI 研究摘要與歷史紀錄跟著最新一份單字教材切換場景。每日閱讀則使用所選教材的主題。從[設定](https://jeff082chen.github.io/daily-vocab/#settings)進入「學習夥伴 → 七人編輯部」，可切換人物、六種動作和日夜場景。預覽不會改變教材、學習進度或全站外觀。
 
-[日夜場景與招牌動作](docs/editors.webp) · [全員表情與動作對照](docs/expressions.webp)
+登入前可看到最新主題名稱與場景，無須登入即可查詢的資料只有主題代碼。教材內容與個人資料仍需登入。AI 研究頁依單字本的陪伴偏好顯示同一位角色，摘要頁專注閱讀，歷史頁思考。選「完整互動」可開啟預寫的研究閱讀提示。
+
+[登入畫面](docs/login.webp) · [AI 研究摘要（示範內容）](docs/research.webp) · [日夜場景與招牌動作](docs/editors.webp) · [全員表情與動作對照](docs/expressions.webp)
 
 | 主題 | 角色 | 場景 | 招牌動作 |
 | --- | --- | --- | --- |
@@ -81,7 +83,7 @@ pip install -r scripts/requirements-fsrs.txt && python -m unittest discover test
 ## AI 研究摘要
 
 - **頁面**：[最新摘要](research.html) 顯示最近一期的完整摘要（今天有新的一期就顯示今天的，否則標明是最近一期），也可用 `research.html?date=YYYY-MM-DD` 開啟某一期；[歷史紀錄](research-history.html) 依日期列出各期，並可搜尋標題、來源、主題標籤與重點，依「研究動態／應用層面」篩選，每頁 50 筆。單字本導覽列的「AI 研究」連結只對授權帳號顯示。長文依標題建立本期目錄，窄螢幕預設收合。
-- **登入與權限**：沿用單字本的帳號與登入狀態（同一個 Supabase session）。預設只有通知對象的帳號（`private.app_config.notify_user`）在讀者名單 `ai_research.readers` 中；其他受邀帳號與匿名訪客讀不到任何研究資料。瀏覽器只能透過四個唯讀 RPC 讀取，沒有任何寫入權限。研究頁不提供登出，登出請回到單字本的設定頁，以保留「還有未同步紀錄時不能登出」的保護。
+- **登入與權限**：沿用單字本的帳號與登入狀態（同一個 Supabase session）。預設只有通知對象的帳號（`private.app_config.notify_user`）在讀者名單 `ai_research.readers` 中；其他受邀帳號與匿名訪客讀不到任何研究資料。研究內容只能透過四個唯讀 RPC 讀取。另有公開的 `latest_lesson_topic()` 供全站選取場景。研究頁不提供登出，登出請回到單字本的設定頁，以保留「還有未同步紀錄時不能登出」的保護。
 - **新增讀者**：需要管理員在 Supabase SQL editor 執行 `insert into ai_research.readers (user_id) values ('<auth.users 的 id>');`，移除則 `delete`。這是刻意不做成網頁功能的權限操作。
 - **離線**：頁面與程式由 service worker 快取，但研究內容不存在裝置上（不寫入 IndexedDB），離線時頁面會說明需要連線。
 - **歷史資料**：2026-11-30、12-01、12-07 三期（34 項）由原 Claude 排程的「AI 摘要存檔」匯入（`supabase/data/ai_research_claude_archive.sql`）。舊存檔只保存各項目的重點，沒有完整全文，因此這三期的內容是依項目欄位排版，並在開頭註明。

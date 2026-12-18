@@ -26,7 +26,8 @@ FIXTURE = r"""(() => {
     preview:{1:'2026-12-18',2:'2026-12-19',3:'2026-12-20'}}));
   my_cards[4].clinic={date:today,quiz:[{q:'I ___ in.',options:['delve','read'],answer:'delve',why:'sample'}]};
   const db={words,days,my_cards,word_requests:[],word_feedback:[]};
-  let session={user:{id:'mock-user'}}, notify;
+  let session=location.search.includes('guest=1') ? null : {user:{id:'mock-user'}}, notify;
+  window.calls=[];
   window.sent=[];
   window.switchTo=id=>{session=id ? {user:{id}} : null; notify('change',session)};
   window.supabase={createClient:()=>({
@@ -40,6 +41,11 @@ FIXTURE = r"""(() => {
       range:(a,b)=>({data:db[table].slice(a,b+1),count:db[table].length})
     })})}),
     rpc:async(name,args)=>{
+      window.calls.push(name);
+      if (name==='latest_lesson_topic') {
+        if (location.search.includes('noart=1')) throw Error('theme unavailable');
+        return {data:days[0].topic};
+      }
       if (!navigator.onLine) throw Error('offline');
       if (name==='record_event') {
         window.sent.push(args);
@@ -70,12 +76,24 @@ def run(browser, url, width):
         p.set_default_timeout(4000)
         p.clock.set_fixed_time(datetime(2026, 12, 17, 6, tzinfo=timezone.utc))
         p.goto(url + path)
-        p.wait_for_selector("#reader" if path else "#reveal")
+        if "guest=1" in path:
+            p.wait_for_selector("#login" if path.startswith("research") else "#auth")
+        else:
+            p.wait_for_selector("#reader" if path else "#reveal")
         return p
 
     def fits():
         assert p.evaluate("document.documentElement.scrollWidth <= innerWidth"), (width, p.url)
 
+    guest = open_page("?guest=1")
+    guest.wait_for_selector('#login-scene[data-issue-art="music"]')
+    assert "音樂廳" in guest.inner_text("#place-label") and guest.evaluate("calls") == ["latest_lesson_topic"]
+    assert not guest.is_visible(".editor")
+    guest.close()
+    guest = open_page("research.html?guest=1")
+    guest.wait_for_selector('#research-cover[data-issue-art="music"]')
+    assert guest.evaluate("calls") == ["latest_lesson_topic"] and not guest.is_visible(".editor")
+    guest.close()
     p = open_page()
     fits()
     assert p.input_value("#companion-mode") == "quiet"
@@ -189,13 +207,43 @@ def run(browser, url, width):
     assert "測試釋義" not in p.locator("#app").text_content()
     p = open_page("research.html")
     assert p.locator("#report-header details a").count() == 2
+    p.wait_for_selector('#research-cover[data-issue-art="music"] .editor[data-pose="1"]')
+    p.click("#research-cover .editor")
+    assert p.get_attribute(".editor","data-pose") == "4"
+    assert set(p.evaluate("calls")) == {"research_access","research_report","latest_lesson_topic"}
+    if width == 390:
+        preferences = open_page()
+        preferences.click("#nav-settings")
+        for mode in ["off","light","full","quiet"]:
+            preferences.select_option("#companion-mode",mode)
+            if mode == "off":
+                p.wait_for_selector(".editor",state="hidden")
+                assert p.is_visible("#research-cover .vista")
+            if mode == "light":
+                p.wait_for_selector(".guidance")
+                assert not p.is_visible(".ask")
+            if mode == "full":
+                p.click(".ask")
+                assert p.is_visible("#guide") and "詩音" in p.inner_text("#guide p")
+            if mode == "quiet":
+                p.wait_for_selector(".credit")
+                assert not p.is_visible("#guide") and not p.is_visible(".guidance")
+        preferences.close()
     fits()
     p.evaluate("window.switchTo(null)")
     p.wait_for_selector("#login")
     assert not p.locator("#report").text_content()
     assert not p.locator("#report-header").text_content()
+    assert not p.is_visible(".editor")
     p = open_page("research-history.html")
+    p.wait_for_selector('.editor[data-pose="2"]')
+    assert p.get_attribute("#research-cover","data-issue-art") == "music"
     fits()
+    if width == 320:
+        fallback = open_page("research.html?noart=1")
+        fallback.wait_for_selector('#research-cover[data-issue-art="music"]')
+        assert fallback.is_visible("#report")
+        fallback.close()
     if width == 820:
         # Both tabs have the original queue. Undo the first grade while tab two holds a stale copy.
         a, b = open_page(), open_page()

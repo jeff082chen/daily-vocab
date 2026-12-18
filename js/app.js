@@ -12,6 +12,7 @@ import { store } from './store.js';
 import * as api from './api.js';
 
 import { setupCompanions } from './companions.js';
+import { cacheVisibleScene, followScene, rememberScene, setScene } from './scenery.js';
 import { icon, fullDate, topics, weekday, newToday, upcoming, sortRows } from './edition.js';
 
 if (!$('#v-reading')) {
@@ -75,6 +76,14 @@ const initialState = () => ({
 });
 const state = initialState();
 const companions = setupCompanions();
+cacheVisibleScene();
+
+const showCover = followScene(api.coverTopic, topic => {
+  const cover = $('#login-scene');
+  if (!cover) return;
+  const editor = setScene(cover,topic);
+  $('#place-label').textContent = `${topics[topic]}　·　${editor.place}`;
+}, () => !$('#auth').hidden);
 
 function updateReadingArt() {
   const practice = state.mode === 'practice' && !!$('#solved');
@@ -1087,6 +1096,7 @@ async function load() {
     const data = await api.loadAll();
     if (token !== loadId) return;
     hydrate(data);
+    rememberScene(state.days[0]?.topic);
     state.offline = false;
     state.savedAt = new Date().toISOString();
     state.lastLoad = Date.now();
@@ -1435,6 +1445,7 @@ async function handleSession(s) {
     try { localStorage.removeItem(LAST_USER); } catch {}
     $('#auth-msg').textContent = '';
   } else if (!(await openOffline()) && !state.session) showApp(false);
+  if (!s) showCover();
 }
 // Leave Supabase's auth callback before issuing any RPCs.
 const started = api.init(s => { void handleSession(s); });
@@ -1443,6 +1454,7 @@ if (!started) {
   openOffline().then((ok) => {
     if (ok) return;
     showApp(false);
+    showCover();
     $('#auth-msg').textContent = '連線失敗，無法載入登入服務。';
     $('#signin').type = 'button';
     $('#signin').textContent = '重新連線';

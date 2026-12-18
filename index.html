@@ -30,7 +30,10 @@
 </div></header>
 <p id="sync" role="status" hidden></p>
 <section id="auth" role="main">
-  <div class="cover">
+  <div class="cover" id="login-scene">
+    <div class="vista">
+      <span class="postmark"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.8"/></svg><span id="place-label"></span></span>
+    </div>
     <form id="auth-form">
       <p class="eyebrow">DAILY VOCAB</p>
       <h1>每日英文單字本</h1>
@@ -171,6 +174,6 @@
 <div id="toast" role="status"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0/dist/umd/supabase.js"></script>
-<script type="module" src="js/app.js?v=editors"></script>
+<script type="module" src="js/app.js?v=shared-art"></script>
 </body>
 </html>
