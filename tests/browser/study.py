@@ -22,6 +22,10 @@ FIXTURE = r"""(() => {
   const days = [today, yesterday].map((date,i)=>({date,new_words:i ? ['4','5'] : ['0','1','2'],
     passage_en:'The **foremost** musicians **revere** the tradition. '.repeat(4)+'There are **ramifications**.',
     passage_zh:'測試中譯',hook:{title:'Reading '+date},topic:i ? 'markets' : 'music'}));
+  const ask=(slug,sentence,answer,wrong)=>({slug,sentence,stem:'句子裡是＿＿的意思。',answer,distractors:wrong,why:'測試說明'});
+  days[0].comprehension=[ask('ramification','There are **ramifications**.','後續影響',['歷史淵源','反對聲浪']),
+    ask('revere','The **foremost** musicians **revere** the tradition.','崇敬',['質疑','改編']),
+    ask('foremost','The **foremost** musicians **revere** the tradition.','最頂尖',['最年長','最早出道'])];
   const my_cards=words.map(({id,added},i)=>({word_id:id,introduced_on:added,due:i===3 ? today : '2026-12-18',
     preview:{1:'2026-12-18',2:'2026-12-19',3:'2026-12-20'}}));
   my_cards[4].clinic={date:today,quiz:[{q:'I ___ in.',options:['delve','read'],answer:'delve',why:'sample'}]};
@@ -118,30 +122,41 @@ def run(browser, url, width):
     assert "答對" in p.inner_text(".why")
     assert p.is_visible('.why [data-pose="3"]')
     p.click("#nav-reading")
-    p.click("[data-mode=practice]")
-    assert p.locator(".hole").count() == 9 and not p.is_visible(".reading-side .fresh")
+    p.click("[data-mode=quiz]")
+    assert p.locator(".passage mark.q").count() == 9 and not p.is_visible(".reading-side .fresh")
     assert p.get_attribute("#reading-art .editor", "data-pose") == "2"
-    p.click('[data-hole="9"]')
-    assert p.inner_text("#solved") == "1"
+    assert p.inner_text("#quiz-score") == "0 / 3"
+    p.click('.passage mark.q:last-of-type button')
+    assert "ramifications" in p.inner_text(".peek .q-en") and p.locator(".peek [data-pick]").count() == 3
     if width <= 740:
-        p.click(".passage mark button")
-    assert p.inner_text(".peek .hw") == "ramification"
-    assert "ramifications" in p.inner_text(".peek")
-    if width <= 740:
-        assert p.evaluate("""document.querySelector('mark').getBoundingClientRect().bottom <=
+        assert p.evaluate("""[...document.querySelectorAll('.passage mark')].at(-1).getBoundingClientRect().bottom <=
                              document.querySelector('.peek').getBoundingClientRect().top""")
-    p.click("[data-peek-close]")
-    assert p.inner_text("#solved") == "1"
+    p.click('.peek [data-pick]:not(:has-text("後續影響"))')
+    assert p.get_attribute("#reading-art .editor", "data-pose") == "5"
+    assert "意思是「後續影響」" in p.inner_text(".peek .why") and p.inner_text(".peek .fill") == "後續影響"
+    assert p.inner_text("#quiz-score") == "1 / 3" and p.locator(".passage mark.q.bad").count() == 1
+    p.dispatch_event('.peek [data-pick]:has-text("歷史淵源")', 'click')  # answered questions are locked
+    assert p.inner_text("#quiz-score") == "1 / 3"
+    p.click(".peek .q-foot .primary")
+    assert "foremost" in p.inner_text(".peek .q-en") and p.get_attribute("#reading-art .editor", "data-pose") == "2"
+    p.click('[data-peek-close]')
+    assert not p.is_visible(".peek")
     if width in (390, 1280):
-        for n in range(1, 9):
-            p.click(f'[data-hole="{n}"]')
-        assert p.get_attribute("#reading-art .editor", "data-pose") == "3"
+        for n, answer in ((0, "最頂尖"), (1, "崇敬")):
+            p.click(f'.passage [data-item="{n}"]')
+            key = p.evaluate(f"[...document.querySelectorAll('.peek [data-pick]')].findIndex(b => b.textContent.includes('{answer}')) + 1")
+            p.keyboard.press(str(key))
+            assert p.get_attribute("#reading-art .editor", "data-pose") == "3"
+        assert p.inner_text("#quiz-score") == "3 / 3" and p.is_visible("#restart")
+        p.click("#restart")
+        assert p.inner_text("#quiz-score") == "0 / 3" and p.get_attribute("#reading-art .editor", "data-pose") == "2"
+    assert not p.evaluate("sent")
     p.click("[data-mode=marked]")
     p.click('[data-font="2"]')
     p.click("#translate")
     p.click("#collapse-translation")
     p.click('[data-issue="1"]')
-    assert p.input_value("#issues") == "2026-12-16"
+    assert p.input_value("#issues") == "2026-12-16" and p.is_disabled("[data-mode=quiz]")
     assert p.get_attribute("html","data-edition") == "markets"
     assert p.get_attribute("#reading-art .editor", "data-pose") == "1"
     fits()
@@ -318,11 +333,16 @@ def run_phone(browser, url):
     p.wait_for_function("sent.length === 3")
     assert p.evaluate("sent.map(e=>e.p_grade)") == [1, 2, 1]
     p.tap("#nav-reading")
-    p.tap("[data-mode=practice]")
-    p.tap('[data-hole="32"]')
+    p.tap("[data-mode=quiz]")
+    p.evaluate("scrollTo(0,document.body.scrollHeight)")
     mini(2)
-    p.tap(".passage mark button")
-    mini(4)
+    p.tap('.passage mark.q:last-of-type button')
+    p.tap('.peek [data-pick]:not(:has-text("後續影響"))')
+    mini(5)
+    assert "答錯" in p.inner_text(".mini")
+    p.tap(".peek .q-foot .primary")
+    p.tap('.peek [data-pick]:has-text("最頂尖")')
+    mini(3)
     p.tap(".mini")
     assert p.is_visible(".peek")
     p.tap("#nav-words")
