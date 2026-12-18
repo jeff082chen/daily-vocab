@@ -11,7 +11,7 @@ import { canSpeak, speak, onVoices } from './speech.js';
 import { store } from './store.js';
 import * as api from './api.js';
 
-import { setupCompanions } from './companions.js';
+import { setupCompanions, quizPortrait } from './companions.js';
 import { cacheVisibleScene, followScene, rememberScene, setScene } from './scenery.js';
 import { icon, fullDate, topics, weekday, newToday, upcoming, sortRows } from './edition.js';
 
@@ -289,11 +289,39 @@ function wordCard(w) {
   </article>`;
 }
 
+const quizzes = k => Array.isArray(k?.quiz) ? k.quiz.filter(q => q?.q && Array.isArray(q.options) && q.options.includes(q.answer)) : [];
+
+function quizResult(q, pick) {
+  if (pick == null) return '';
+  const answer = String(q.answer), correct = pick === answer;
+  const topic = $('#v-reading').hidden ? state.days[0]?.topic : currentLesson()?.topic;
+  return `${quizPortrait(topic,correct)}<span><strong>${correct ? '答對了。' : `正確答案是 ${esc(answer)}。`}</strong>${esc(q.why)}</span>`;
+}
+
+function pickAnswer(button) {
+  const {quiz:key,opt:pick} = button.dataset;
+  if (state.quizPick.has(key)) return;
+  const split = key.lastIndexOf(':');
+  const q = quizzes(state.cards.get(key.slice(0,split))?.clinic)[Number(key.slice(split+1))];
+  if (!q) return;
+  state.quizPick.set(key,pick);
+  // Keep the open details, current deck card and focus intact, including in
+  // the dictionary dialog. Update every rendered copy of this one question.
+  for (const el of document.querySelectorAll(`[data-question="${CSS.escape(key)}"]`)) {
+    for (const opt of el.querySelectorAll('[data-quiz]')) {
+      opt.className = opt.dataset.opt === String(q.answer) ? 'ok' : opt.dataset.opt === pick ? 'bad' : '';
+      opt.setAttribute('aria-disabled','true');
+    }
+    $('.why',el).innerHTML = quizResult(q,pick);
+  }
+  $('.why',button.closest('.quiz')).scrollIntoView({block:'nearest'});
+}
+
 function clinicHtml(w, c) {
   const k = c.clinic;
   if (!k) return '';
   const ct = Array.isArray(k.contrast) ? k.contrast.filter(x => x && x.word) : [];
-  const qz = Array.isArray(k.quiz) ? k.quiz.filter(q => q && q.q && Array.isArray(q.options) && q.options.includes(q.answer)) : [];
+  const qz = quizzes(k);
   return `<div class="clin">
   ${k.diagnosis ? `<p class="nu"><b>可能卡住的原因</b>　${esc(k.diagnosis)}</p>` : ''}
   ${ct.length ? `<table class="stack"><thead><tr><th>容易混淆的字</th><th>中文</th><th>差別</th></tr></thead><tbody>${ct.map((x) => `<tr><td class="w" data-l="容易混淆的字">${esc(x.word)}</td><td data-l="中文">${esc(x.zh)}</td><td data-l="差別">${esc(x.diff)}</td></tr>`).join('')}</tbody></table>` : ''}
@@ -302,12 +330,12 @@ function clinicHtml(w, c) {
   ${examples(k.examples, 4)}
   ${qz.map((q, i) => {
     const key = w.id + ':' + i, pick = state.quizPick.get(key), ans = String(q.answer ?? '');
-    const opts = (Array.isArray(q.options) ? q.options : []).map((o) => {
+    const opts = q.options.map((o) => {
       const s = String(o);
       const cls = pick == null ? '' : s === ans ? 'ok' : s === pick ? 'bad' : '';
-      return `<button data-quiz="${esc(key)}" data-opt="${esc(s)}" class="${cls}">${esc(s)}</button>`;
+      return `<button data-quiz="${esc(key)}" data-opt="${esc(s)}" class="${cls}"${pick == null ? '' : ' aria-disabled="true"'}>${esc(s)}</button>`;
     }).join('');
-    return `<div class="quiz"><p>${esc(q.q).replace(/_{3,}/, '<span class="blank"></span>')}</p><div class="opts">${opts}</div>${pick != null ? `<p class="why">${pick === ans ? '答對了。' : `正確答案是 ${esc(ans)}。`}${esc(q.why)}</p>` : ''}</div>`;
+    return `<div class="quiz" data-question="${esc(key)}"><p>${esc(q.q).replace(/_{3,}/, '<span class="blank"></span>')}</p><div class="opts">${opts}</div><p class="why" role="status">${quizResult(q,pick)}</p></div>`;
   }).join('')}
   </div>`;
 }
@@ -902,10 +930,15 @@ async function grade(g) {
   const ev = { id: uuid(), word_id: id, kind: 'grade', grade: g, hinted, at: new Date().toISOString() };
   state.busy = true;
   try {
-    if (await send(ev, { qi: state.qi, hint: state.hint })) { state.qi++; state.revealed = false; state.hint = -1; }
+    if (await send(ev, { qi: state.qi, hint: state.hint })) {
+      state.qi++; state.revealed = false; state.hint = -1;
+      companions.react(g,state);
+    }
   } finally { state.busy = false; }
   render();
-  if ($('#review').getBoundingClientRect().top < 0) $('#review').scrollIntoView();
+  const review = $('#review');
+  if (review.getBoundingClientRect().top < (parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0))
+    review.scrollIntoView();
 }
 
 async function manual(kind, wordId, msg) {
@@ -918,6 +951,7 @@ async function manual(kind, wordId, msg) {
 
 async function undo() {
   if (state.busy || !state.undo.length) return;
+  companions.clear();
   const ob = state.outbox;
   const u = state.undo.pop();
   loadId++;
@@ -1166,6 +1200,7 @@ async function signOut() {
 
 function showApp(on) {
   if (!on) {
+    companions.clear();
     for (const d of document.querySelectorAll('dialog[open]')) d.close();
     document.body.classList.remove('focused');
   }
@@ -1215,7 +1250,7 @@ document.addEventListener('click', e => {
     if (e.clientX < rect.left || e.clientX > rect.right || e.clientY < rect.top || e.clientY > rect.bottom) e.target.close();
   }
   const t = e.target.closest('button,tr.row,[data-latest]');
-  if (!$('#v-reading').hidden && state.peek && !e.target.closest('.peek,dialog,[data-peek],[data-hole],[data-ask],[data-action-pose]')) showPeek(null);
+  if (!$('#v-reading').hidden && state.peek && !e.target.closest('.peek,dialog,.mini,[data-peek],[data-hole],[data-ask],[data-action-pose]')) showPeek(null);
   if (!t) return;
   const d = t.dataset;
   if ('latest' in d) { selectIssue(null); return; }
@@ -1303,7 +1338,7 @@ document.addEventListener('click', e => {
   else if (d.reqDel && confirm('確定刪除這筆生字申請？')) removeRequest(d.reqDel);
   else if (t.id === 'aw-cancel') fillAddForm(null);
   else if (d.relearn) manual('relearn', d.relearn, `${wordOf(d.relearn)?.word || ''} 明天會再出現`);
-  else if (d.quiz) { if (!state.quizPick.has(d.quiz)) { state.quizPick.set(d.quiz, d.opt); renderClinic(); renderDay(); renderBank(); if (state.lookup) renderLookup(); } }
+  else if (d.quiz) pickAnswer(t);
   else if (d.peek) showPeek(d.peek, t);
   else if ('peekClose' in d) closePeek();
   else if (d.tab) selectTab(d.tab);

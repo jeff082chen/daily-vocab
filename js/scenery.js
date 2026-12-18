@@ -12,7 +12,7 @@ export const editors = {
 
 export const modes = {
   off:'保留主題場景與配色，隱藏角色和對話。',
-  quiet:'靜靜陪你複習和閱讀。點一下角色，看看她的招牌動作。',
+  quiet:'評分時會變換表情。手機往下捲，點頂端的小橫幅也能看招牌動作。',
   light:'依學習階段顯示一句提示，不會跳出對話。',
   full:'點選角色或「問」按鈕，閱讀預先編寫的主題導讀與學習問答。'
 };
@@ -81,12 +81,81 @@ export function setScene(container, value) {
   return editors[topic];
 }
 
+// Mirror the active cover only after the face has scrolled out of view. Keep
+// the original button in charge of gestures, including the reading guide.
+export function setupMini() {
+  if (!('IntersectionObserver' in window)) return () => {};
+  const mini = document.createElement('button');
+  mini.type = 'button';
+  mini.className = 'mini';
+  const vista = document.createElement('span'), portrait = document.createElement('span');
+  vista.className = 'vista';
+  portrait.className = 'portrait';
+  const copy = document.createElement('span'), name = document.createElement('b'), text = document.createElement('span');
+  copy.className = 'mini-copy';
+  copy.append(name,text);
+  mini.append(vista,portrait,copy);
+  const marker = document.createElement('span');
+  marker.className = 'mini-marker';
+  let cover, actor, line;
+  const observer = new IntersectionObserver(entries => {
+    const entry = entries.at(-1);
+    mini.hidden = entry.isIntersecting || entry.boundingClientRect.top >= 0;
+  });
+  function sync() {
+    const person = editors[cover.dataset.issueArt];
+    const pose = actor.dataset.pose;
+    portrait.dataset.pose = pose;
+    const guide = actor.hasAttribute('aria-haspopup') || actor.hasAttribute('data-ask');
+    const title = guide ? '問' + person.name + ' ›' : person.name;
+    const caption = !guide && pose === '4' ? person.signature : line;
+    name.textContent = title;
+    text.textContent = caption;
+    mini.setAttribute('aria-label', caption + '　' + actor.getAttribute('aria-label'));
+    if (guide) {
+      mini.removeAttribute('aria-pressed');
+      mini.setAttribute('aria-haspopup','dialog');
+    } else {
+      mini.removeAttribute('aria-haspopup');
+      mini.setAttribute('aria-pressed', actor.getAttribute('aria-pressed'));
+    }
+  }
+  mini.onclick = () => { actor.click(); };
+  const changes = new MutationObserver(() => { if (actor) sync(); });
+  return (banner, caption) => {
+    const next = banner?.querySelector('button.editor');
+    if (next === actor && caption === line) return;
+    changes.disconnect();
+    actor = next;
+    if (!next) {
+      observer.disconnect();
+      cover = null;
+      marker.remove();
+      mini.remove();
+      return;
+    }
+    if (cover !== banner) {
+      observer.disconnect();
+      cover = banner;
+      mini.hidden = true;
+      banner.closest('#v-today, #v-reading, .content').append(mini);
+      cover.append(marker);
+      observer.observe(marker);
+    }
+    setScene(mini,cover.dataset.issueArt);
+    portrait.style.setProperty('--strip',actor.style.getPropertyValue('--strip'));
+    line = caption;
+    sync();
+    changes.observe(actor,{attributes:true,attributeFilter:['data-pose']});
+  };
+}
+
 // Initial CSS requests can precede service worker activation. Warm just the
 // visible artwork when the worker takes control, including on a direct visit.
 export function cacheVisibleScene() {
   if (!('serviceWorker' in navigator)) return;
   navigator.serviceWorker?.addEventListener('controllerchange', () => {
-    for (const panel of document.querySelectorAll('[data-issue-art]')) {
+    for (const panel of document.querySelectorAll('[data-issue-art]:not(.mini,.quiz-face)')) {
       const topic = topicOf(panel.dataset.issueArt);
       if (!topic || !panel.getClientRects().length) continue;
       const actor = panel.querySelector('.editor');

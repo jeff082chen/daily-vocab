@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { topics } from '../../js/edition.js';
-import { profiles, poses, topicOf, modeOf, reviewPose, readingPose } from '../../js/companions.js';
+import { profiles, poses, topicOf, modeOf, reviewPose, readingPose, quizPortrait } from '../../js/companions.js';
 
 test('each editorial topic has a distinct companion, signature and a pair of optional local assets', () => {
   assert.deepEqual(Object.keys(profiles), Object.keys(topics));
@@ -12,7 +12,7 @@ test('each editorial topic has a distinct companion, signature and a pair of opt
   const sw = readFileSync(new URL('../../sw.js', import.meta.url), 'utf8');
   for (const [key, person] of Object.entries(profiles)) {
     assert.equal(topicOf(key), key);
-    assert.ok(person.mishap && person.line && person.answer);
+    assert.ok(person.mishap && person.miss && person.line && person.answer);
     assert.ok(css.includes(`[data-issue-art=${key}]`));
     for (const suffix of ['','-scene']) {
       const path = `assets/editors/${key}${suffix}.webp`;
@@ -30,17 +30,27 @@ test('unknown topics cannot choose paths and invalid preferences fall back to qu
   for (const m of ['off','quiet','light','full']) assert.equal(modeOf(m), m);
 });
 
-test('review uses greeting, focus, thinking or completion, never an adverse reaction to a grade', () => {
+test('review reactions temporarily take precedence over the next card and completion', () => {
   const state = {queue:['one','two'], qi:0, hint:-1};
   assert.equal(reviewPose(state,true), 0);
   assert.equal(reviewPose(state,false), 1);
   assert.equal(reviewPose({...state, revealed:true},true), 1);
   assert.equal(reviewPose({...state, hint:0},true), 2);
-  for (const grade of [1,2,3]) {
-    assert.equal(reviewPose({...state, qi:1, grade},true), 1);
-    assert.equal(reviewPose({...state, qi:2, grade},false), 3);
+  for (const [grade, pose] of [[1,5],[2,2],[3,3]]) {
+    assert.equal(reviewPose({...state, qi:1},false,grade), pose);
+    assert.equal(reviewPose({...state, qi:2},false,grade), pose);
   }
+  assert.equal(reviewPose({...state, qi:1},false), 1);
+  assert.equal(reviewPose({...state, qi:2},false), 3);
   assert.equal(reviewPose({...state,queue:[]},false), 1);
+});
+
+test('quiz answers use the active editor with a happy or disappointed expression', () => {
+  for (const topic of Object.keys(topics)) {
+    assert.match(quizPortrait(topic,false), /data-pose="5"/);
+    assert.match(quizPortrait(topic,true), /data-pose="3"/);
+  }
+  for (const bad of [null,'__proto__','../../unknown',['music']]) assert.equal(quizPortrait(bad,false),'');
 });
 
 test('the last blank celebrates even when desktop also opens the dictionary', () => {

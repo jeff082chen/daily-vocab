@@ -1,5 +1,5 @@
 // Visuals only. Never pass report text, account or query data to the artwork.
-import { cacheVisibleScene, followScene, modeKey, readPreference, setScene } from '../js/scenery.js';
+import { cacheVisibleScene, followScene, modeKey, readPreference, setScene, setupMini } from '../js/scenery.js';
 import { node } from './render.js';
 
 const guides = {
@@ -16,6 +16,7 @@ export function setupCover(request) {
   const banner = document.getElementById('research-cover');
   if (!banner) return () => {}; // A cached page may predate the artwork.
   const history = document.body.dataset.page === 'history';
+  const mini = setupMini();
   const dialog = document.getElementById('guide');
   const layer = node('div', null, 'research-art');
   const vista = node('span', null, 'vista');
@@ -31,7 +32,7 @@ export function setupCover(request) {
     document.documentElement.dataset.edition = topic;
     const person = setScene(banner,topic);
     layer.replaceChildren();
-    if (mode === 'off') return;
+    if (mode === 'off') { mini(null); return; }
     const base = history ? '2' : '1';
     const actor = node('button', null, 'editor');
     actor.type = 'button';
@@ -63,6 +64,7 @@ export function setupCover(request) {
         ask.setAttribute('aria-haspopup','dialog');
         actor.onclick = ask.onclick = open;
         line.append(ask);
+        mini(banner,question);
         return;
       }
     }
@@ -72,6 +74,7 @@ export function setupCover(request) {
       actor.dataset.pose = actor.dataset.pose === base ? '4' : base;
       actor.setAttribute('aria-pressed', String(actor.dataset.pose === '4'));
     };
+    mini(banner,mode === 'quiet' ? (history ? '研究歷史' : 'AI 研究摘要') : question);
   }
 
   cacheVisibleScene();

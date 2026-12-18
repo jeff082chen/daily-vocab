@@ -25,6 +25,11 @@ FIXTURE = r"""(() => {
   const my_cards=words.map(({id,added},i)=>({word_id:id,introduced_on:added,due:i===3 ? today : '2026-12-18',
     preview:{1:'2026-12-18',2:'2026-12-19',3:'2026-12-20'}}));
   my_cards[4].clinic={date:today,quiz:[{q:'I ___ in.',options:['delve','read'],answer:'delve',why:'sample'}]};
+  if (location.search.includes('phone=1')) {
+    my_cards[4].due=my_cards[5].due=today;
+    words[3].en_def='A long definition on a narrow phone. '.repeat(12);
+    days[0].passage_en=days[0].passage_en.repeat(4);
+  }
   const db={words,days,my_cards,word_requests:[],word_feedback:[]};
   let session=location.search.includes('guest=1') ? null : {user:{id:'mock-user'}}, notify;
   window.calls=[];
@@ -111,6 +116,7 @@ def run(browser, url, width):
     p.click("#tab-clinic")
     p.click("[data-quiz]")
     assert "答對" in p.inner_text(".why")
+    assert p.is_visible('.why [data-pose="3"]')
     p.click("#nav-reading")
     p.click("[data-mode=practice]")
     assert p.locator(".hole").count() == 9 and not p.is_visible(".reading-side .fresh")
@@ -266,6 +272,96 @@ def run(browser, url, width):
     print(f"Passed {width}px", flush=True)
 
 
+def run_phone(browser, url):
+    """Check visible reactions with touch, automatic scrolling and a long card."""
+    errors = []
+    ctx = browser.new_context(viewport=dict(width=375, height=667), service_workers="block",
+                              is_mobile=True, has_touch=True, timezone_id="Asia/Taipei")
+    ctx.add_init_script(FIXTURE)
+    ctx.route("**/*", lambda r: r.continue_() if r.request.url.startswith(url) else r.abort())
+    p = ctx.new_page()
+    p.on("pageerror", lambda err: errors.append(str(err)))
+    p.set_default_timeout(5000)
+    p.clock.set_fixed_time(datetime(2026, 12, 17, 6, tzinfo=timezone.utc))
+
+    def mini(pose):
+        p.wait_for_selector(f'.mini:visible [data-pose="{pose}"]')
+        box = p.locator(".mini").bounding_box()
+        assert box["y"] == 0 and 44 <= box["height"] <= 70, box
+
+    p.goto(url + "?phone=1")
+    p.wait_for_selector("#reveal")
+    assert not p.is_visible(".mini")
+    p.tap("#reveal")
+    mini(1)
+    p.evaluate("document.querySelector('.reviewfoot').scrollIntoView({block:'end'})")
+    p.tap('[data-g="1"]')
+    mini(5)
+    assert "不記得" in p.inner_text(".mini")
+    assert p.locator("#review").bounding_box()["y"] >= p.locator(".mini").bounding_box()["height"]
+    p.wait_for_function("sent.length === 1")
+    mini(1)  # expiry survives the sync render
+    p.tap(".mini")
+    mini(4)
+    p.tap("#hint")
+    mini(2)
+    p.tap("#reveal")
+    p.tap('[data-g="2"]')
+    mini(2)
+    p.wait_for_selector('.mini:visible:has-text("模糊")')
+    p.tap("#reveal")
+    mini(1)
+    p.tap('[data-g="1"]')
+    mini(5)
+    assert p.is_visible(".done-actions")
+    mini(3)
+    p.wait_for_function("sent.length === 3")
+    assert p.evaluate("sent.map(e=>e.p_grade)") == [1, 2, 1]
+    p.tap("#nav-reading")
+    p.tap("[data-mode=practice]")
+    p.tap('[data-hole="32"]')
+    mini(2)
+    p.tap(".passage mark button")
+    mini(4)
+    p.tap(".mini")
+    assert p.is_visible(".peek")
+    p.tap("#nav-words")
+    p.fill("#q", "delve")
+    p.tap(".row-open")
+    p.tap(".det details summary")
+    p.tap('.det [data-opt="read"]')
+    assert p.is_visible('.det details[open] .why [data-pose="5"]')
+    assert "正確答案是 delve" in p.inner_text(".det .why")
+    p.tap("#nav-today")
+    p.tap("#tab-clinic")
+    assert p.is_visible('#clinic .why [data-pose="5"]')
+    p.tap("#nav-settings")
+    p.select_option("#companion-mode", "off")
+    p.tap("#nav-today")
+    p.tap("#tab-clinic")
+    assert not p.is_visible(".mini") and not p.is_visible("#clinic .quiz-face")
+    assert p.evaluate("sent.length") == 3
+    p.tap("#nav-settings")
+    p.select_option("#companion-mode", "full")
+    p.tap("#nav-reading")
+    p.wait_for_selector("#v-reading:visible .ask")
+    p.evaluate("scrollTo(0,document.body.scrollHeight)")
+    p.tap(".mini")
+    assert p.is_visible("#editor-studio .reply")
+    p.goto(url + "research.html")
+    p.wait_for_selector("#report-header")
+    p.evaluate("document.querySelector('#report').style.minHeight='200vh'; scrollTo(0,700)")
+    mini(1)
+    p.tap(".mini")
+    assert p.is_visible("#guide")
+    p.evaluate("window.switchTo(null)")
+    p.wait_for_selector("#login")
+    assert not p.is_visible(".mini")
+    assert not errors, errors
+    ctx.close()
+    print("Passed phone reactions", flush=True)
+
+
 if __name__ == "__main__":
     handler = partial(Handler, directory=str(Path(__file__).resolve().parents[2]))
     with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server, sync_playwright() as pw:
@@ -273,5 +369,6 @@ if __name__ == "__main__":
         browser = pw.chromium.launch(executable_path=os.getenv("CHROMIUM"))
         for width in (320, 390, 820, 1280):
             run(browser, f"http://127.0.0.1:{server.server_port}/", width)
+        run_phone(browser, f"http://127.0.0.1:{server.server_port}/")
         browser.close()
         server.shutdown()
