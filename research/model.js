@@ -50,5 +50,5 @@ export function pageRows(rows, size = PAGE) {
   return { rows: rows.slice(0, size), more: rows.length > size };
 }
 
-export const categoryLabel = (c) => (c === 'research' ? '研究動態' : c === 'applied' ? '應用層面' : '未分類');
+export const categoryLabel = (c) => (c === 'research' ? '研究動態' : c === 'applied' ? '應用層面' : c === 'release' ? '前沿產品與模型發布' : '未分類');
 export const reportHref = (date) => 'research.html?date=' + encodeURIComponent(date);

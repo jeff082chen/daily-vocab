@@ -74,17 +74,19 @@ pip install -r scripts/requirements-fsrs.txt && python -m unittest discover test
 
 每月 1 日 03:17（台北時間）另有排程「Daily Vocab FSRS 參數擬合」，為有效訓練樣本達 400 筆的使用者擬合個人參數，指示在 [`schedule/optimizer.md`](schedule/optimizer.md)。
 
-每5天一次，06:57（台北時間）由 ChatGPT 的排程「AI 研究與應用摘要」產生 AI 研究摘要，指示在 [`schedule/ai-research.md`](schedule/ai-research.md)，同樣以 repo 為正式版本，合併後再同步到 ChatGPT 的排程設定。三個排程各自獨立：彼此不呼叫，單字與擬合共用學習資料，研究摘要獨立存放，其中一個失敗不影響其他兩個。
+研究動態和應用各精選最多 10 項，前沿產品與模型發布另列完整清單，不設項數上限。資料來源包括官方公告、更新日誌和模型卡，區分預覽、正式上市與開放權重。每期重查上期截止日並去重，漏跑時往前補到上次存檔。
+
+每 3 天一次，06:57（台北時間）由 ChatGPT 的排程「AI 研究與應用摘要」產生 AI 研究摘要，指示在 [`schedule/ai-research.md`](schedule/ai-research.md)，同樣以 repo 為正式版本，合併後再同步到 ChatGPT 的排程設定。三個排程各自獨立：彼此不呼叫，單字與擬合共用學習資料，研究摘要獨立存放，其中一個失敗不影響其他兩個。
 
 | 排程 | 平台與時間（台北） | 指示 | 寫入 |
 | --- | --- | --- | --- |
 | Daily Vocab 每日教材 | ChatGPT，每天 06:51 | `schedule/chatgpt-daily.md`（教材規格：`schedule/prompt.md`） | `private.publish_day` 等單字函式 |
 | Daily Vocab FSRS 參數擬合 | ChatGPT，每月 1 日 03:17 | `schedule/optimizer.md` | `private.set_user_weights` |
-| AI 研究與應用摘要 | ChatGPT，每5天一次，06:57 | `schedule/ai-research.md` | `ai_research.save_report` |
+| AI 研究與應用摘要 | ChatGPT，每 3 天一次，06:57 | `schedule/ai-research.md` | `ai_research.save_report` |
 
 ## AI 研究摘要
 
-- **頁面**：[最新摘要](research.html) 顯示最近一期的完整摘要（今天有新的一期就顯示今天的，否則標明是最近一期），也可用 `research.html?date=YYYY-MM-DD` 開啟某一期；[歷史紀錄](research-history.html) 依日期列出各期，並可搜尋標題、來源、主題標籤與重點，依「研究動態／應用層面」篩選，每頁 50 筆。單字本導覽列的「AI 研究」連結只對授權帳號顯示。長文依標題建立本期目錄，窄螢幕預設收合。
+- **頁面**：[最新摘要](research.html) 顯示最近一期的完整摘要（今天有新的一期就顯示今天的，否則標明是最近一期），也可用 `research.html?date=YYYY-MM-DD` 開啟某一期；[歷史紀錄](research-history.html) 依日期列出各期，並可搜尋標題、來源、主題標籤與重點，依「研究動態／應用層面／前沿產品與模型發布」篩選，每頁 50 筆。單字本導覽列的「AI 研究」連結只對授權帳號顯示。長文依標題建立本期目錄，窄螢幕預設收合。
 - **登入與權限**：沿用單字本的帳號與登入狀態（同一個 Supabase session）。預設只有通知對象的帳號（`private.app_config.notify_user`）在讀者名單 `ai_research.readers` 中；其他受邀帳號與匿名訪客讀不到任何研究資料。研究內容只能透過四個唯讀 RPC 讀取。另有公開的 `latest_lesson_topic()` 供全站選取場景。研究頁不提供登出，登出請回到單字本的設定頁，以保留「還有未同步紀錄時不能登出」的保護。
 - **新增讀者**：需要管理員在 Supabase SQL editor 執行 `insert into ai_research.readers (user_id) values ('<auth.users 的 id>');`，移除則 `delete`。這是刻意不做成網頁功能的權限操作。
 - **離線**：頁面與程式由 service worker 快取，但研究內容不存在裝置上（不寫入 IndexedDB），離線時頁面會說明需要連線。

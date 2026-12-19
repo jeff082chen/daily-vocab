@@ -114,3 +114,10 @@ test('research pages stay separate from the vocabulary app and are in the offlin
   assert.ok(!/innerHTML|insertAdjacentHTML|outerHTML|document\.write/.test(code), 'no HTML string sinks');
   assert.ok(index.includes('id="nav-research" hidden'), 'the research link starts hidden');
 });
+
+test('release records have their own archive label and filter', () => {
+  const card = archiveCard({ zh: '新版', title: 'Release', category: 'release',
+    source: 'Lab', url: 'https://example.com/model', published: '2026-12-19', topics: [] });
+  assert.match(card.textContent, /前沿產品與模型發布/);
+  assert.match(readFileSync(new URL('../../research-history.html', import.meta.url), 'utf8'), /value="release"/);
+});

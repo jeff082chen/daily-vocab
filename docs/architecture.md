@@ -10,7 +10,7 @@
 | 資料庫 | Supabase Postgres，`supabase/migrations/` | 教材目錄、每人的評分紀錄與排程狀態、FSRS 計算、權限 |
 | 參數擬合 | ChatGPT 每月排程「Daily Vocab FSRS 參數擬合」，指示在 `schedule/optimizer.md`，程式在 `scripts/fit_fsrs.py` | 每月 1 日用官方 optimizer 擬合個人參數（R36） |
 | 排程任務 | ChatGPT 排程「Daily Vocab 每日教材」，指示在 `schedule/chatgpt-daily.md`，教材規格見 `schedule/prompt.md` | 每天 06:51 選字、寫教材、補齊使用者加的字、製作頑固字特訓、通知 Jeffrey |
-| AI 研究摘要（獨立子系統） | `research.html`、`research-history.html`、`research/*`；資料在 `ai_research` schema；ChatGPT 排程「AI 研究與應用摘要」，指示在 `schedule/ai-research.md` | 每5天一次，06:57 整理 AI 研究與應用動態並存檔；網頁供授權帳號唯讀閱讀（見最後一節） |
+| AI 研究摘要（獨立子系統） | `research.html`、`research-history.html`、`research/*`；資料在 `ai_research` schema；ChatGPT 排程「AI 研究與應用摘要」，指示在 `schedule/ai-research.md` | 每 3 天一次，06:57 整理 AI 研究與應用動態並存檔；網頁供授權帳號唯讀閱讀（見最後一節） |
 
 ## 資料模型（D1：共享教材、個人進度）
 
@@ -175,7 +175,7 @@
 | --- | --- | --- |
 | 頁面與程式 | `index.html`、`js/*` | `research.html`、`research-history.html`、`research/app.js`（進入點）、`model.js`（純函式）、`render.js`（DOM）、`cover.js`（主題與陪讀）、`style.css` |
 | 資料 | `public` 與 `private` schema | `ai_research` schema |
-| 排程 | ChatGPT（每日選字、每月擬合） | ChatGPT（每5天一次，06:57），指示 `schedule/ai-research.md` |
+| 排程 | ChatGPT（每日選字、每月擬合） | ChatGPT（每 3 天一次，06:57），指示 `schedule/ai-research.md` |
 | 離線 | IndexedDB 副本與事件佇列 | 不在裝置上保存內容，離線時提示需要連線 |
 
 研究頁跨目錄只載入 `js/config.js`（公開連線設定）和 `js/scenery.js`（主題識別、插畫及顯示偏好）。研究頁不啟動 `js/app.js`，也不呼叫學習 RPC、IndexedDB、事件佇列或快捷鍵。單字本導覽列的「AI 研究」連結預設隱藏。每次成功載入單字資料後呼叫 `research_access()`，結果為 true 才顯示；這個呼叫失敗時直接忽略，不影響載入與同步。
@@ -184,10 +184,12 @@
 
 - `ai_research.items`：每個研究項目一筆，以 `canonical_url`、無版本號的 `arxiv_id`、小寫 `doi` 三個唯一鍵去重；`first_covered` 為第一次收錄的日期。
 - `ai_research.reports`：每期一筆（主鍵 `report_date`），保存涵蓋期間、完整 Markdown 與排程送出的 JSON payload。
-- `ai_research.report_items`：某一期收錄了哪些項目，含當期排名、分類（`research`／`applied`）、當期重點與「新進展」理由 `update_reason`。同一項目有實質新進展時可在後續期數再次收錄。
+- `ai_research.report_items`：某一期收錄了哪些項目，含當期排名、分類（`research`／`applied`／`release`）、當期重點與「新進展」理由 `update_reason`。同一項目有實質新進展時可在後續期數再次收錄。
 - `ai_research.runs`：每次排程執行的紀錄（started／saved／failed）。只有管理員可讀。
 - `ai_research.readers`：可以閱讀研究摘要的帳號（allowlist）。
-- `ai_research.save_report(run_id, date, start, end, markdown, items)`：排程唯一的寫入方式。在一個交易中驗證排名連續、研究動態排在應用層面之前、每類最多 10 項、項目未曾收錄（除非附 `update_reason`），然後寫入 reports、items、report_items 並把 run 標為 saved。同一天以相同內容重送會回傳 `already_saved`，內容不同則拒絕，所以排程在不確定是否寫入成功時可以安全重試。
+- `ai_research.save_report(run_id, date, start, end, markdown, items)`：排程唯一的寫入方式。在一個交易中驗證排名連續、依研究、應用、發布排序、前兩類各最多 10 項、發布不限項數、項目未曾收錄（除非附 `update_reason`），然後寫入 reports、items、report_items 並把 run 標為 saved。同一天以相同內容重送會回傳 `already_saved`，內容不同則拒絕，所以排程在不確定是否寫入成功時可以安全重試。
+
+新增的 `20261219042728_research_release_category.sql` 支援發布分類。只有明確指定的手動升級（`chatgpt-3d-upgrade`）可將舊兩類報告補成三類，須保持日期範圍、舊條目（排名除外）與原文重點。已含發布分類時不能再升級。測試見 `tests/db/research_releases.test.sql`。
 
 migration：`20261210114745_create_ai_research_digest.sql`（結構與存檔函式）、`20261210141641_ai_research_browser_read_only.sql`（讀者名單、RLS 與唯讀 RPC）。兩者與正式資料庫的 migration 紀錄逐字相同。
 

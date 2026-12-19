@@ -120,7 +120,7 @@ export function archiveCard(r) {
   card.append(h);
   if (r.title && r.title !== r.zh) card.append(node('p', r.title, 'meta en'));
   const meta = node('div', null, 'tags');
-  const cls = r.category === 'research' || r.category === 'applied' ? ' ' + r.category : '';
+  const cls = r.category === 'research' || r.category === 'applied' || r.category === 'release' ? ' ' + r.category : '';
   meta.append(node('span', categoryLabel(r.category), 'pill' + cls), node('span', r.source + ' · 發布 ' + r.published, 'meta'));
   card.append(meta);
   card.append(node('p', r.note));
