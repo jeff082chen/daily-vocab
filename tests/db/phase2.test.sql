@@ -8,6 +8,9 @@ insert into auth.users (id, email) values
 insert into public.words (slug, word, zh, added)
 select 'pool-' || lpad(i::text, 2, '0'), 'pool' || i, '池', pg_temp.today() - 60 + i from generate_series(1, 40) i;
 
+-- A full issue plus one older word gives six automatic starts.
+insert into public.days (date, new_words)
+select pg_temp.today(), array_agg(id order by slug) from public.words where slug between 'pool-31' and 'pool-35';
 -- Intake follows the review load.
 do $$
 declare
@@ -16,19 +19,19 @@ declare
   n int;
 begin
   perform set_config('request.jwt.claim.sub', c::text, true);
-  insert into public.user_settings (user_id, daily_new_max, review_limit) values (c, 6, 10);
+  insert into public.user_settings (user_id, daily_new_max, review_limit) values (c, 5, 10);
 
   -- No backlog: the full cap.
   perform public.start_todays_words(); plan := public.today_plan();
-  perform pg_temp.check((plan ->> 'auto')::int = 6 and (plan ->> 'started')::int = 6, 'full cap without backlog: ' || plan::text);
+  perform pg_temp.check((plan ->> 'auto')::int = 5 and (plan ->> 'started')::int = 6, 'full cap without backlog: ' || plan::text);
 
-  -- 15 cards due today (load 1.5 x limit): half the cap, but cards already started stay.
+  -- 14 cards due today (load 1.4 x limit): three lesson slots, but cards already started stay.
   insert into public.user_cards (user_id, word_id, introduced_on, due)
   select c, w.id, pg_temp.today() - 10, pg_temp.today() from public.words w
    where w.slug like 'pool-%' and not exists (select 1 from public.user_cards u where u.user_id = c and u.word_id = w.id)
-   order by w.slug limit 15;
+   order by w.slug limit 14;
   perform public.start_todays_words(); plan := public.today_plan();
-  perform pg_temp.check((plan ->> 'due_left')::int = 15 and (plan ->> 'auto')::int = 3, 'half cap at 1.5x load: ' || plan::text);
+  perform pg_temp.check((plan ->> 'due_left')::int = 14 and (plan ->> 'auto')::int = 3, 'reduced cap at 1.4x load: ' || plan::text);
   perform pg_temp.check((plan ->> 'started')::int = 6, 'started words are not removed: ' || plan::text);
 
   -- Manual extra words on top of the automatic amount.
@@ -76,7 +79,7 @@ begin
   perform pg_temp.check(r2.status = 'pending' and r2.word_id is null, 'a new word waits for material');
   r3 := public.add_word('asdfgh');
 
-  -- The requested word is started before older shared words.
+  -- The requested word gets a separate custom slot.
   perform public.start_todays_words();
   perform pg_temp.check(exists (select 1 from public.user_cards where user_id = d and word_id = r.word_id
                                    and introduced_on = pg_temp.today()), 'requested word starts first');

@@ -151,7 +151,7 @@ begin
                         > due_before, 'lower retention target lengthens intervals');
 end $$;
 
--- Intake: personal words first, a shared duplicate of a personal word is skipped, idempotent per day.
+-- Intake before publication: one custom and one backlog word, a shared duplicate of a personal word is skipped, idempotent per day.
 do $$
 declare
   b uuid := '00000000-0000-0000-0000-0000000000b1';
@@ -161,13 +161,13 @@ begin
   insert into public.words (slug, owner, origin, word, zh, added) values ('mine', b, 'user', 'mine', '我的', pg_temp.today());
   insert into public.words (slug, word, zh, added) values ('mine', 'mine', '共享', pg_temp.today() - 1);
   perform public.start_todays_words(); n := (select count(*) from public.user_cards where user_id = b and introduced_on = pg_temp.today());
-  perform pg_temp.check(n = 5, format('started %s, expected 5', n));
+  perform pg_temp.check(n = 2, format('started %s, expected 2', n));
   perform pg_temp.check(exists (select 1 from public.user_cards c join public.words w on w.id = c.word_id
-                                 where c.user_id = b and w.owner = b and c.introduced_on = pg_temp.today()), 'personal word first');
+                                 where c.user_id = b and w.owner = b and c.introduced_on = pg_temp.today()), 'personal word included');
   perform pg_temp.check(not exists (select 1 from public.user_cards c join public.words w on w.id = c.word_id
                                      where c.user_id = b and w.owner is null and w.slug = 'mine'), 'shared duplicate skipped');
   perform public.start_todays_words(); n := (select count(*) from public.user_cards where user_id = b and introduced_on = pg_temp.today());
-  perform pg_temp.check(n = 5 and (select count(*) from public.user_cards where user_id = b and introduced_on = pg_temp.today()) = 5,
+  perform pg_temp.check(n = 2,
                         'second call adds nothing');
 end $$;
 rollback;

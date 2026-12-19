@@ -18,7 +18,7 @@ const data = {
 const ids = (rows) => rows.map((r) => r.card?.word_id ?? r.word?.id ?? r.request.id);
 
 test('card filters', () => {
-  assert.deepEqual(ids(bankRows(data, 'all', '')), ['a', 'b', 'd', 'c']);
+  assert.deepEqual(ids(bankRows(data, 'all', '')), ['a', 'b', 'd', 'e', 'c']);
   assert.deepEqual(ids(bankRows(data, 'learning', '')), ['a', 'b']);
   assert.deepEqual(ids(bankRows(data, 'weak', '')), ['b', 'd']);
   assert.deepEqual(ids(bankRows(data, 'known', '')), ['c']);
@@ -46,4 +46,25 @@ test('intake text explains the decision', () => {
   assert.match(intakeText({ cap: 5, auto: 2, limit: 30, due_left: 50, forecast: 10, extra: 3, skipped: false, started: 5 }),
     /從 5 個減為 2 個，另外手動多學 3 個/);
   assert.equal(intakeText({ skipped: true }), '今天已暫停新字。');
+});
+
+test('search inflected headwords across learned and queued words, including phrases', () => {
+  const sample = { words: new Map([W('a','misgiving'), W('b','rekindle'), W('c','factor into'),
+    W('d','tack on'), W('e','rally')]), cards: new Map([C('a'), C('d',{archived:true})]) };
+  for (const [q,id] of [['MISGIVINGS','a'],['rekindled','b'],['factored into','c'],['rallies','e']]) {
+    assert.deepEqual(ids(bankRows(sample, 'all', q)), [id]);
+  }
+  assert.deepEqual(ids(bankRows(sample,'queued','factored-into')), ['c']);
+  assert.deepEqual(ids(bankRows(sample,'all','tacked on')), []);
+  assert.deepEqual(ids(bankRows(sample,'archived','tacked on')), ['d']);
+  assert.deepEqual(ids(bankRows(sample,'learning','rekindled')), []);
+  assert.deepEqual(ids(bankRows(sample,'all','ing')), ['a']);
+  assert.equal(bankRows(sample,'all','rekindled')[0].type, 'word');
+});
+
+test('plan reports actual starts and a reduced lesson allowance separately', () => {
+  const plan = {cap:5, auto:5, started:8, lesson:5, custom:2, backlog:1, limit:30};
+  assert.match(intakeText(plan), /8 個新字。當日教材 5 個、自訂 2 個、補學 1 個/);
+  assert.match(intakeText({...plan,auto:2,due_left:45,forecast:15}), /暫停自訂與補學/);
+  assert.match(intakeText({...plan,cap:0,auto:0}), /關閉自動/);
 });

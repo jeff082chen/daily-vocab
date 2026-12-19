@@ -12,7 +12,7 @@
 <meta name="apple-mobile-web-app-title" content="單字本">
 <script src="theme.js"></script>
 <link rel="stylesheet" href="base.css">
-<link rel="stylesheet" href="desk.css">
+<link rel="stylesheet" href="desk.css?v=slots">
 <link rel="stylesheet" href="companions.css">
 </head>
 <body><header class="mast"><div class="wrap top"><a class="brand" href="#today" aria-label="Daily Vocab 每日英文單字本"><svg class="logo" aria-hidden="true" viewBox="0 0 44 40" width="40" height="38">
@@ -82,7 +82,7 @@
 <section id="v-words" hidden>
   <div class="pagehead"><h1>單字庫</h1><button class="ghost" id="mask"><i data-icon="eye"></i>隱藏釋義</button></div>
   <div class="filterbar">
-    <label class="search"><i data-icon="search"></i><input id="q" aria-label="搜尋英文單字或中文釋義" type="search" placeholder="搜尋單字或中文" autocomplete="off"><kbd>/</kbd></label>
+    <label class="search"><i data-icon="search"></i><input id="q" aria-label="搜尋英文單字或中文釋義" type="search" placeholder="搜尋單字、詞形或中文" autocomplete="off"><kbd>/</kbd></label>
     <select id="sort" aria-label="單字排序"><option value="alpha">字母順序</option><option value="new">最近加入</option><option value="due">複習日期</option><option value="lapses">忘記次數</option></select>
   </div>
   <div class="chips" id="chips"></div>
@@ -99,12 +99,12 @@
     <div class="column">
     <form id="settings-form" class="panel">
       <h2>學習計畫</h2>
-      <label for="s-new">每天新字上限</label>
-      <input id="s-new" type="number" inputmode="numeric" min="0" max="30" step="1" required>
-      <p class="note">複習量偏高時會自動減量。調低上限會保留今天已開始的字。</p>
+      <label for="s-new">當日教材新字上限</label>
+      <input id="s-new" type="number" inputmode="numeric" min="0" max="5" step="1" required>
+      <p class="note">每日另排最多 2 個自訂字和 1 個舊教材單字。設為 0 會暫停全部自動分配，保留已開始的字。</p>
       <label for="s-limit">複習量門檻</label>
       <input id="s-limit" type="number" inputmode="numeric" min="5" max="500" step="1" required>
-      <p class="note">今天待複習或未來七天日均複習量超過門檻時減量，達兩倍時暫停。</p>
+      <p class="note">今天待複習或未來七天日均複習量超過門檻時，暫停自訂與補學並減少當日教材。達兩倍時暫停所有自動新字。</p>
       <fieldset><legend>目標記憶保留率</legend><div class="opts-row" id="s-ret"></div></fieldset>
       <p class="note">每個字排到下次複習時，預期還記得的機率。調高會讓間隔變短、複習變多；調低則複習較少，但忘記的字也較多。變更後，所有字的下次複習日會依新目標重新計算。</p>
       <div class="btns"><button type="submit" class="good">儲存設定</button></div>
@@ -174,6 +174,6 @@
 <div id="toast" role="status"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0/dist/umd/supabase.js"></script>
-<script type="module" src="js/app.js?v=comprehension"></script>
+<script type="module" src="js/app.js?v=slots"></script>
 </body>
 </html>

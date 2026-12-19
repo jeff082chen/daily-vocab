@@ -34,6 +34,7 @@ FIXTURE = r"""(() => {
     words[3].en_def='A long definition on a narrow phone. '.repeat(12);
     days[0].passage_en=days[0].passage_en.repeat(4);
   }
+  if (location.search.includes('queued=1')) my_cards.splice(2,1);
   const db={words,days,my_cards,word_requests:[],word_feedback:[]};
   let session=location.search.includes('guest=1') ? null : {user:{id:'mock-user'}}, notify;
   window.calls=[];
@@ -88,7 +89,7 @@ def run(browser, url, width):
         if "guest=1" in path:
             p.wait_for_selector("#login" if path.startswith("research") else "#auth")
         else:
-            p.wait_for_selector("#reader" if path else "#reveal")
+            p.wait_for_selector(".passage" if "queued=1" in path else "#reader" if path else "#reveal")
         return p
 
     def fits():
@@ -103,6 +104,32 @@ def run(browser, url, width):
     guest.wait_for_selector('#research-cover[data-issue-art="music"]')
     assert guest.evaluate("calls") == ["latest_lesson_topic"] and not guest.is_visible(".editor")
     guest.close()
+    p = open_page("?queued=1#reading")
+    p.wait_for_selector(".passage .waiting")
+    assert "尚未學習" in p.inner_text(".reading-side .fresh")
+    p.click(".passage .waiting")
+    assert "尚未學習" in p.inner_text(".peek")
+    p.click(".peek [data-lookup]")
+    assert p.inner_text("#dict-body .hw") == "ramification"
+    p.keyboard.press("Escape")
+    p.click("[data-peek-close]")
+    p.click("[data-mode=plain]")
+    assert not p.locator(".passage .waiting").count()
+    p.click("[data-mode=quiz]")
+    p.click(".passage .waiting")
+    p.click(".waiting-card")
+    assert p.inner_text("#dict-body .hw") == "ramification"
+    p.keyboard.press("Escape")
+    assert p.inner_text("#quiz-score") == "0 / 3"
+    fits()
+    p.click("#nav-words")
+    p.fill("#q", "ramifications")
+    assert "待學" in p.inner_text("#tb") and p.locator(".row-open").count() == 1
+    p.click(".row-open")
+    assert "尚未學習" in p.inner_text("#tb")
+    fits()
+    assert not p.evaluate("sent")
+    p.close()
     p = open_page()
     fits()
     assert p.input_value("#companion-mode") == "quiet"

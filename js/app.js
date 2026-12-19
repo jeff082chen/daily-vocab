@@ -4,7 +4,7 @@
 import { $, esc, marked, safeUrl, uuid } from './util.js';
 import { taipeiToday, diffDays, relDay } from './date.js';
 import { reconcileQueue, figures as countFigures, isKnown } from './queue.js';
-import { FILTERS, bankRows, intakeText } from './bank.js';
+import { FILTERS, bankRows, intakeText } from './bank.js?v=slots';
 import { Outbox, applyEvent } from './outbox.js';
 import { buildMatcher, annotate } from './lemma.js';
 import { lessonItems, shuffled, stemParts, score } from './comprehension.js';
@@ -261,7 +261,7 @@ function reveal() {
 
 
 function cardStatus(c) {
-  if (!c) return '尚未開始學習：會在每日新字的名額內排入。';
+  if (!c) return '尚未學習 · 已在待學清單中，查看字卡不會開始複習。';
   if (c.archived) return '已封存，不會出現在複習中';
   if (c.suspended) return '頑固字：暫停複習，等待特訓教材';
   if (isKnown(c)) return `已掌握，下次複習：${rel(c.due)}`;
@@ -448,10 +448,13 @@ function passageMatcher(d) {
   return matcherCache.m;
 }
 
+const waiting = id => id && !state.cards.has(id) && !!wordOf(id);
+
 function passageHtml(segments) {
   const quiz = quizzing();
   return segments.map((s) => {
-    const t = esc(s.text);
+    const pending = s.target && waiting(s.id) && state.mode !== 'plain';
+    const t = esc(s.text) + (pending ? '<span class="waiting" lang="zh-Hant">待學</span>' : '');
     if (quiz) {
       if (!s.target) return t;
       const i = s.id ? state.items.findIndex(it => it.wordId === s.id) : -1;
@@ -459,7 +462,7 @@ function passageHtml(segments) {
       const pick = state.picks.get(i), it = state.items[i];
       const result = pick == null ? '' : pick === it.answer ? ' ok' : ' bad';
       return `<mark class="q${result}"><button class="lw" data-item="${i}" aria-expanded="${state.ask === i}"
-        aria-label="第 ${i+1} 題，${t}${result ? (result === ' ok' ? '，答對' : '，答錯') : ''}">${t}</button></mark>`;
+        aria-label="第 ${i+1} 題，${esc(s.text)}${pending ? '，尚未學習' : ''}${result ? (result === ' ok' ? '，答對' : '，答錯') : ''}">${t}</button></mark>`;
     }
     const btn = s.id ? `<button class="lw" data-peek="${esc(s.id)}" aria-expanded="${state.peek === s.id}">${t}</button>` : t;
     return s.target ? `<mark>${btn}</mark>` : btn;
@@ -482,9 +485,10 @@ function wordList(ids, group) {
   return ids.map((id, i) => {
     const w = wordOf(id);
     if (!w) return '';
-    return `<button class="wordline${(w.word || w.slug).length>13 ? ' wide' : ''}" data-lookup="${esc(id)}" data-group="${group}">
+    const pending = waiting(id);
+    return `<button class="wordline${pending || (w.word || w.slug).length>13 ? ' wide' : ''}" data-lookup="${esc(id)}" data-group="${group}">
       <span class="idx">${String(i+1).padStart(2,'0')}</span>
-      <span class="term" lang="en">${label(w)}</span>
+      <span class="term" lang="en">${label(w)}${pending ? '<span class="waiting" lang="zh-Hant">尚未學習</span>' : ''}</span>
       <span class="brief">${esc(String(w.zh || '').split(/[；;]/)[0])}</span>${icon('next',15)}</button>`;
   }).join('');
 }
@@ -588,6 +592,7 @@ function questionHtml() {
   const next = pick == null ? null : nextOpen(i), w = wordOf(it.wordId);
   return `<div class="peek question" role="region" aria-label="第 ${i+1} 題">
     <p class="meta">句意　${i+1} / ${state.items.length}</p>
+    ${waiting(it.wordId) && pick == null ? `<button class="link waiting-card" data-lookup="${esc(w.id)}" data-group="single">尚未學習 · 查看字卡 ${icon('arrow',16)}</button>` : ''}
     <p class="q-en" lang="en">${questionSentence(it)}</p>
     <p class="q-zh">${stem}</p>
     <div class="opts choice">${opts}</div>
@@ -650,9 +655,9 @@ function renderDay() {
     ${state.plan ? '<button class="link" data-dialog="plan">查看新字安排</button>' : ''}</div>`;
   const plan = state.plan;
   $('#intake').innerHTML = plan ? `<p>${esc(intakeText(plan))}</p>
-    <p class="note">共用教材每日五字。你的新字優先從待學佇列排入，跳過時會保留今天已操作過的字。</p>
+    <p class="note">當日教材最多 5 個，另排自訂字最多 2 個、補學舊教材最多 1 個。跳過時會保留今天已操作過的字。</p>
     <div class="btns">${plan.skipped ? '<button class="primary" data-intake="resume">恢復今天的新字</button>' :
-    `<button data-intake="skip">今天跳過新字</button><button class="primary" data-intake="more" ${plan.target >= 30 ? 'disabled' : ''}>多學 3 個</button>`}</div>` :
+    `<button data-intake="skip">今天跳過新字</button><button class="primary" data-intake="more" ${plan.target >= 30 || plan.extra >= 30 ? 'disabled' : ''}>多學 3 個</button>`}</div>` :
     '<p class="note">連線並讀取今日計畫後即可調整。</p>';
   if (!d) {
     if (!$('#v-reading').hidden) companions.reading(null);
@@ -787,7 +792,7 @@ function renderSettings() {
   const ret = s.desired_retention ?? 0.9;
   const form = $('#settings-form');
   if (!state.settingsDirty && !form.contains(document.activeElement)) {
-    $('#s-new').value = s.daily_new_max ?? 5;
+    $('#s-new').value = Math.min(5, s.daily_new_max ?? 5);
     $('#s-limit').value = s.review_limit ?? 30;
     $('#s-ret').innerHTML = RETENTIONS.map(([v, t, hint]) => `<label class="opt"><input type="radio" name="ret" value="${v}"
       ${Math.abs(v - ret) < 1e-9 ? 'checked' : ''}> ${t}${hint ? `<small>${hint}</small>` : ''}</label>`).join('');
@@ -1114,7 +1119,7 @@ async function saveSettings() {
   if (state.busy) return;
   const dailyNewMax = +$('#s-new').value, reviewLimit = +$('#s-limit').value;
   const picked = document.querySelector('#s-ret input:checked');
-  if (!Number.isInteger(dailyNewMax) || dailyNewMax < 0 || dailyNewMax > 30) { toast('每天新字上限要在 0 到 30 之間'); return; }
+  if (!Number.isInteger(dailyNewMax) || dailyNewMax < 0 || dailyNewMax > 5) { toast('當日教材上限要在 0 到 5 之間'); return; }
   if (!Number.isInteger(reviewLimit) || reviewLimit < 5 || reviewLimit > 500) { toast('複習量門檻要在 5 到 500 之間'); return; }
   const retention = picked ? +picked.value : null;
   const changedRet = retention != null && Math.abs(retention - (state.settings?.desired_retention ?? 0.9)) > 1e-9;

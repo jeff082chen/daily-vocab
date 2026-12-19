@@ -18,7 +18,7 @@
 - `days`：每日課程（5 個新字的 uuid、短文、主軸新聞、weak 舊字）。
 - `review_log`：每位使用者的事件紀錄，只新增、不修改。事件種類有 `grade`（1 不記得、2 模糊、3 記得，`hinted` 表示看過例句）、`known`、`relearn`、`archive`、`unarchive`、`clinic`。主鍵 `id` 由用戶端產生，重送不會重複。
 - `user_cards`：每位使用者每個字的排程狀態快取（stability、difficulty、due、lapses、是否暫停等），以及該字的特訓教材 `clinic`。
-- `user_settings`：目標保持率、每日新字上限、複習量門檻 `review_limit`、個人 FSRS 參數（第四階段）。
+- `user_settings`：目標保持率、當日教材新字上限、複習量門檻 `review_limit`、個人 FSRS 參數（第四階段）。
 - `intake_days`：使用者對某一天的手動選擇（多學幾個、今天跳過）。
 - `word_requests`：使用者自己加入的字。狀態為 `pending`（等排程補教材）、`needs_confirmation`（無法辨識，附建議拼法）或 `done`（已連到 `words` 的某個字）。
 - `word_feedback`：使用者對字的「太簡單／太冷僻」回饋，每人每字一筆。
@@ -54,9 +54,9 @@
 網頁只透過下列方式存取資料，權限由 RLS 決定（R32、R34）：
 
 - 讀取：`words`（共用字與自己的字）、`days`、`my_cards`。
-- `start_todays_words()`：依今天的新字計畫補足新卡片，冪等，回傳計畫（見下一節）。使用者要求的字（自己加的字、要求過的既有字）優先，其次是最舊的共用字。
+- `start_todays_words()` 依三類額度補足當日新卡，回傳當日開始的 `my_cards`。另呼叫 `today_plan()` 取得計畫摘要。
 - `set_intake(p_extra, p_skip)`：今天多學幾個或跳過新字（R11），回傳新的計畫。
-- `add_word(p_input, p_sentence, p_url, p_note)`：加入生字。已存在的字立即連結並優先排入（R15），否則等排程補教材。
+- `add_word(p_input, p_sentence, p_url, p_note)`：加入生字。已存在的字立即連結，依自訂名額排入（R15），否則等排程補教材。
 - `word_requests` 可直接讀取；未完成的可修改（修改後回到 `pending`）或刪除（R17）。
 - `word_feedback` 可直接新增、刪除自己的回饋（R38）。
 - `record_event(p_id, p_word, p_kind, p_grade, p_hinted, p_at)`：新增一筆事件並回傳更新後的卡片。拒絕超過現在 5 分鐘以上的時間。
@@ -66,17 +66,23 @@
 
 ## 新字攝取（R10、R11）
 
-`private.intake_plan` 決定今天要開始學幾個新字：
+台北日期為準。產製教材的排程照常寫入五個共用新字。分配個人字卡發生在網站載入資料時。見 [分配規則測試](../tests/db/split_intake.test.sql)。
 
-- load = max(今天還沒複習的到期字數, 未來 7 天平均每天到期的字數)
-- load ≤ 門檻時給滿上限；介於門檻與兩倍門檻之間時線性遞減（`floor(cap × (2 − load/limit))`）；達兩倍門檻時暫停。
-- 再加上當天手動多學的數量；當天跳過則為 0，並移除今天尚未動過的新卡片。
+| 類別 | 正常負荷下的自動額度 | 選取順序 |
+|---|---|---|
+| 當日教材 | `daily_new_max`，最多 5 | 當天 `days.new_words` 的陣列順序 |
+| 自訂 | 2 | 個人字或已完成加字請求連到的共用字，依加入日期由舊到新 |
+| 補學 | 1 | 其餘先前加入的共用字，最舊優先 |
 
-每次載入頁面都會重新計算並只增不減，所以早上積壓較多時新字較少，複習完後再打開頁面會補上。預設上限 5、門檻 30，使用者可在設定頁調整。
+同字只算一次，當日教材優先於自訂，自訂優先於補學。共用字遇到同 slug 個人字時沿用個人字。未用額度不跨類流用。教材發布前可先排自訂與補學，發布後仍能補足教材。教材上限設為 0 會關閉三類自動額度。舊設定高於 5 時以 5 計。
+
+負荷取今天未完成的到期字數和未來七天平均每日到期字數的較大值。超過門檻（預設 30）即停止自訂與補學，當日教材額度降為 `max(0, floor(cap × (2 − load/limit)))`。手動多學可超出各類額度，先補今日教材，再選自訂和舊教材，每日合計最多 30 個。跳過時移除當日尚未操作的字，保留已有事件的字。
+
+`private.intake_selection` 在各類內先計入已開始的字，再選出缺額，避免重整重複入列。寫入時以每位使用者的交易鎖序列化，降額不撤回既有卡片。`private.intake_plan` 移除內部 ID，保留既有欄位並新增 `lesson`、`custom`、`backlog` 三類實際開始數。`auto` 為當日教材額度，`target` 為可自動排入的總數加手動名額，`started` 為已開始總數。
 
 ## 自行加字（R13–R17）
 
-網頁呼叫 `add_word` 建立 `word_requests`。排程在 `scheduler_context().requests` 看到所有使用者未處理的字，逐一呼叫 `private.fulfill_request`：寫成該使用者的個人字（`words.owner` = 使用者）、連到既有的共用字，或標為需要確認。完成後依新字攝取規則優先排入學習。
+網頁呼叫 `add_word` 建立 `word_requests`。排程在 `scheduler_context().requests` 看到所有使用者未處理的字，逐一呼叫 `private.fulfill_request`：寫成該使用者的個人字（`words.owner` = 使用者）、連到既有的共用字，或標為需要確認。完成後依自訂名額排入學習。
 
 ## 來源規範（R25）
 
@@ -100,6 +106,8 @@
 註冊採邀請制：在 Supabase 後台關閉公開註冊，由 Jeffrey 以「Invite user」寄出邀請。網頁只有登入。註冊與外洩密碼防護均為後台設定，未納入 migration。2026-12-17 由 Supabase Advisor 確認外洩密碼防護未開啟。[官方文件](https://supabase.com/docs/guides/auth/password-security#password-strength-and-leaked-password-protection) 標明需 Pro 以上方案，因此維持 N6 免費方案時，R35 尚未達成。
 
 ## 前端導覽與顯示
+
+單字庫的「全部」合併未封存字卡與去重後的待學字。「待補教材」和「已封存」有各自的篩選器。英文搜尋沿用 `js/lemma.js` 的規則詞形與片語首字變化，保留原本的中英文子字串搜尋。未涵蓋全部不規則變化。閱讀標記和句意題依有無個人字卡提示待學，檢視字卡不會建立評分事件。
 
 `js/app.js` 使用 `#today`、`#reading`、`#words`、`#settings` 切換畫面。`js/edition.js` 負責日期格式、圖示、排序、個人今日新字清單與已排定的七日複習量。新字取個人卡片 `introduced_on` 等於台北今天且未封存的項目，與教材重疊的字沿用當期順序。七日圖以 `due` 按日分組，排除暫停與封存。兩者皆為顯示用途，不介入 FSRS 或攝取量計算。
 
