@@ -74,7 +74,7 @@ pip install -r scripts/requirements-fsrs.txt && python -m unittest discover test
 
 每月 1 日 03:17（台北時間）另有排程「Daily Vocab FSRS 參數擬合」，為有效訓練樣本達 400 筆的使用者擬合個人參數，指示在 [`schedule/optimizer.md`](schedule/optimizer.md)。
 
-研究動態和應用各精選最多 10 項，前沿產品與模型發布另列完整清單，不設項數上限。資料來源包括官方公告、更新日誌和模型卡，區分預覽、正式上市與開放權重。每期重查上期截止日並去重，漏跑時往前補到上次存檔。
+研究動態和應用各精選最多 15 項，前沿產品與模型發布另列完整清單，不設項數上限。資料來源包括官方公告、更新日誌和模型卡，區分預覽、正式上市與開放權重。每期重查上期截止日並去重，漏跑時往前補到上次存檔。
 
 每 3 天一次，06:57（台北時間）由 ChatGPT 的排程「AI 研究與應用摘要」產生 AI 研究摘要，指示在 [`schedule/ai-research.md`](schedule/ai-research.md)，同樣以 repo 為正式版本，合併後再同步到 ChatGPT 的排程設定。三個排程各自獨立：彼此不呼叫，單字與擬合共用學習資料，研究摘要獨立存放，其中一個失敗不影響其他兩個。
 

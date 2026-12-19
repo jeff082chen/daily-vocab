@@ -187,9 +187,11 @@
 - `ai_research.report_items`：某一期收錄了哪些項目，含當期排名、分類（`research`／`applied`／`release`）、當期重點與「新進展」理由 `update_reason`。同一項目有實質新進展時可在後續期數再次收錄。
 - `ai_research.runs`：每次排程執行的紀錄（started／saved／failed）。只有管理員可讀。
 - `ai_research.readers`：可以閱讀研究摘要的帳號（allowlist）。
-- `ai_research.save_report(run_id, date, start, end, markdown, items)`：排程唯一的寫入方式。在一個交易中驗證排名連續、依研究、應用、發布排序、前兩類各最多 10 項、發布不限項數、項目未曾收錄（除非附 `update_reason`），然後寫入 reports、items、report_items 並把 run 標為 saved。同一天以相同內容重送會回傳 `already_saved`，內容不同則拒絕，所以排程在不確定是否寫入成功時可以安全重試。
+- `ai_research.save_report(run_id, date, start, end, markdown, items)`：排程唯一的寫入方式。在一個交易中驗證排名連續、依研究、應用、發布排序、前兩類各最多 15 項、發布不限項數、項目未曾收錄（除非附 `update_reason`），然後寫入 reports、items、report_items 並把 run 標為 saved。同一天以相同內容重送會回傳 `already_saved`，內容不同則拒絕，所以排程在不確定是否寫入成功時可以安全重試。
 
 新增的 `20261219042728_research_release_category.sql` 支援發布分類。只有明確指定的手動升級（`chatgpt-3d-upgrade`）可將舊兩類報告補成三類，須保持日期範圍、舊條目（排名除外）與原文重點。已含發布分類時不能再升級。測試見 `tests/db/research_releases.test.sql`。
+
+`20261219043852_research_editorial_limit_15.sql` 將研究與應用各自的上限調整為 15 個編號。同一編號可引用多篇來源。邊界測試見 `tests/db/research_editorial_limit.test.sql`。
 
 migration：`20261210114745_create_ai_research_digest.sql`（結構與存檔函式）、`20261210141641_ai_research_browser_read_only.sql`（讀者名單、RLS 與唯讀 RPC）。兩者與正式資料庫的 migration 紀錄逐字相同。
 
