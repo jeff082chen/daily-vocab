@@ -8,9 +8,9 @@
 | --- | --- | --- |
 | 網頁 | `index.html`、`base.css`、`desk.css`、`companions.css`、`theme.js`、`assets/`、`js/*.js`、`sw.js`、`manifest.webmanifest`（GitHub Pages，無 build，可安裝的 PWA） | 登入、複習與評分、閱讀每日教材、單字庫、設定、離線使用 |
 | 資料庫 | Supabase Postgres，`supabase/migrations/` | 教材目錄、每人的評分紀錄與排程狀態、FSRS 計算、權限 |
-| 參數擬合 | ChatGPT 每月排程「Daily Vocab FSRS 參數擬合」，指示在 `schedule/optimizer.md`，程式在 `scripts/fit_fsrs.py` | 每月 1 日用官方 optimizer 擬合個人參數（R36） |
-| 排程任務 | ChatGPT 排程「Daily Vocab 每日教材」，指示在 `schedule/chatgpt-daily.md`，教材規格見 `schedule/prompt.md` | 每天 06:51 選字、寫教材、補齊使用者加的字、製作頑固字特訓、通知 Jeffrey |
-| AI 研究摘要（獨立子系統） | `research.html`、`research-history.html`、`research/*`；資料在 `ai_research` schema；ChatGPT 排程「AI 研究與應用摘要」，指示在 `schedule/ai-research.md` | 每 3 天一次，06:57 整理 AI 研究與應用動態並存檔；網頁供授權帳號唯讀閱讀（見最後一節） |
+| 參數擬合 | Hermes webmaster 每月排程「Daily Vocab FSRS 參數擬合」，指示在 `schedule/optimizer.md`，程式在 `scripts/fit_fsrs.py` | 每月 1 日用官方 optimizer 擬合個人參數（R36） |
+| 排程任務 | Hermes webmaster 排程「Daily Vocab 每日教材」，指示在 `schedule/chatgpt-daily.md`，教材規格見 `schedule/prompt.md` | 每天 06:51 選字、寫教材、補齊使用者加的字、製作頑固字特訓、通知 Jeffrey |
+| AI 研究摘要（獨立子系統） | `research.html`、`research-history.html`、`research/*`；資料在 `ai_research` schema；Hermes webmaster 排程「AI 研究與應用摘要」，指示在 `schedule/ai-research.md` | 每 3 天一次，06:57 整理 AI 研究與應用動態並存檔；網頁供授權帳號唯讀閱讀（見最後一節） |
 
 ## 資料模型（D1：共享教材、個人進度）
 
@@ -183,7 +183,7 @@
 | --- | --- | --- |
 | 頁面與程式 | `index.html`、`js/*` | `research.html`、`research-history.html`、`research/app.js`（進入點）、`model.js`（純函式）、`render.js`（DOM）、`cover.js`（主題與陪讀）、`style.css` |
 | 資料 | `public` 與 `private` schema | `ai_research` schema |
-| 排程 | ChatGPT（每日選字、每月擬合） | ChatGPT（每 3 天一次，06:57），指示 `schedule/ai-research.md` |
+| 排程 | Hermes webmaster（每日選字、每月擬合） | Hermes webmaster（每 3 天一次，06:57），指示 `schedule/ai-research.md` |
 | 離線 | IndexedDB 副本與事件佇列 | 不在裝置上保存內容，離線時提示需要連線 |
 
 研究頁跨目錄只載入 `js/config.js`（公開連線設定）和 `js/scenery.js`（主題識別、插畫及顯示偏好）。研究頁不啟動 `js/app.js`，也不呼叫學習 RPC、IndexedDB、事件佇列或快捷鍵。單字本導覽列的「AI 研究」連結預設隱藏。每次成功載入單字資料後呼叫 `research_access()`，結果為 true 才顯示；這個呼叫失敗時直接忽略，不影響載入與同步。
@@ -221,7 +221,7 @@ migration：`20261210114745_create_ai_research_digest.sql`（結構與存檔函�
 
 ### 維護注意事項
 
-- 修改摘要 prompt：先改 `schedule/ai-research.md`，合併後同步到 ChatGPT 的排程設定。輸出的 JSON 欄位須與 `save_report` 一致。
+- 修改摘要 prompt：先改 `schedule/ai-research.md`，合併後手動套用到 Hermes webmaster 的排程設定。輸出的 JSON 欄位須與 `save_report` 一致。
 - 變更 `ai_research` 結構或 RPC：新增 migration 並補 `tests/db/research.test.sql`，不要修改已套用的 migration。新增 RPC 時記得 `revoke ... from public, anon, authenticated, service_role` 再只 grant 給 `authenticated`，因為 Supabase 預設會把 `public` schema 中新函式的執行權給所有角色。
 - 新增 `research/` 檔案時要加進 `sw.js` 的 `SHELL`（`tests/js/research.test.js` 會檢查），並更新 `VERSION`。
 - `supabase/data/ai_research_claude_archive.sql` 是已在正式環境執行過的一次性匯入，重跑時會略過已存在的日期。

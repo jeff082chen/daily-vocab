@@ -1,0 +1,76 @@
+{
+  "timezone": "Asia/Taipei",
+  "profile": "webmaster",
+  "jobs": [
+    {
+      "key": "daily",
+      "name": "Daily Vocab · 每日英文教材",
+      "schedule": "51 6 * * *",
+      "delivery": "inbox",
+      "model": "claude-opus-5-5",
+      "provider": "anthropic",
+      "catch_up": true,
+      "no_agent": false,
+      "rules": [
+        "schedule/chatgpt-daily.md",
+        "schedule/prompt.md"
+      ],
+      "sql": [
+        "automation/adapters/postgres/daily.md"
+      ],
+      "local": [
+        "automation/adapters/local-postgres/daily.md"
+      ],
+      "supabase": [
+        "automation/adapters/supabase/daily.md"
+      ],
+      "script": null
+    },
+    {
+      "key": "research",
+      "name": "Daily Vocab · AI 研究摘要（每三日）",
+      "schedule": "57 6 * * *",
+      "delivery": "inbox",
+      "model": "claude-opus-5-5",
+      "provider": "anthropic",
+      "catch_up": true,
+      "no_agent": false,
+      "rules": [
+        "schedule/ai-research.md"
+      ],
+      "sql": [
+        "automation/adapters/postgres/research.md"
+      ],
+      "local": [
+        "automation/adapters/local-postgres/research.md"
+      ],
+      "supabase": [
+        "automation/adapters/supabase/research.md"
+      ],
+      "script": "automation/adapters/local-postgres/research-due.sh"
+    },
+    {
+      "key": "fsrs",
+      "name": "Daily Vocab · FSRS 每月擬合",
+      "schedule": "0 4 1 * *",
+      "delivery": "inbox",
+      "model": "claude-opus-5-5",
+      "provider": "anthropic",
+      "catch_up": true,
+      "no_agent": false,
+      "rules": [
+        "schedule/optimizer.md"
+      ],
+      "sql": [
+        "automation/adapters/postgres/fsrs.md"
+      ],
+      "local": [
+        "automation/adapters/local-postgres/fsrs.md"
+      ],
+      "supabase": [
+        "automation/adapters/supabase/fsrs.md"
+      ],
+      "script": null
+    }
+  ]
+}
