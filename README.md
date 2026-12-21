@@ -19,7 +19,7 @@
 | 部署 | 狀態 | 內容 |
 | --- | --- | --- |
 | 本機（Mac） | **目前正式使用**，2026-12-19 起 | Docker Compose 執行 Caddy、GoTrue、PostgREST、PostgreSQL 17，網站只綁 `127.0.0.1:8081`；手機與平板經 Tailscale 私人 HTTPS 連線。排程由 Hermes webmaster 執行 |
-| GitHub Pages＋Supabase 雲端 | 遷移前的部署，尚未確認下線 | 本 repo 根目錄即 Pages 內容；資料在 Supabase 雲端專案 |
+| GitHub Pages＋Supabase 雲端 | 舊環境，不再作為發布目標 | 停用 Pages 需在 GitHub Settings 另行確認；不會移除雲端資料庫。禁止兩邊同時寫入 |
 
 - 兩套資料庫是各自獨立的副本，不會同步。不要兩邊同時寫入；排程只能連本機。
 - 排程的版本化指示與手動部署：[`automation/README.md`](automation/README.md)。
@@ -110,3 +110,7 @@ pip install -r scripts/requirements-fsrs.txt && python -m unittest discover test
 - **離線**：頁面與程式由 service worker 快取，但研究內容不存在裝置上（不寫入 IndexedDB），離線時頁面會說明需要連線。
 - **歷史資料**：2026-11-30、12-01、12-07 三期（34 項）由原 Claude 排程的「AI 摘要存檔」匯入（`supabase/data/ai_research_claude_archive.sql`）。舊存檔只保存各項目的重點，沒有完整全文，因此這三期的內容是依項目欄位排版，並在開頭註明。
 - 資料庫結構、權限設計與維護注意事項見 [`docs/architecture.md`](docs/architecture.md#ai-研究摘要獨立子系統)。
+
+### 私人網站手動發布
+
+在 Mac 執行 `cd ~/.local/share/webmaster`；`bash stage/build.sh check` 僅建置與驗證，`bash stage/build.sh publish` 驗證後切換，`bash stage/build.sh status` 查看回滾槽。失敗處理及還原見 Fit Log `automation/recovery/README.md`。不隨 Git 推送自動發布。

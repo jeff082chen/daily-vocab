@@ -26,4 +26,4 @@ python3 automation/verify_live.py
 
 - `daily` 保留舊檔名 `schedule/chatgpt-daily.md` 以維持連結。模板與 `schedule/prompt.md` 一起渲染；不要再附遠端 main 或自訂 SQL。
 - `daily` 使用 Opus 5.5 medium，`fsrs` 使用 Sonnet 5.5 medium，手動同步時需依 jobs.json 個別設定 `--model`、`--provider`、`--reasoning-effort`。`research` 指定 `reasoning_effort=high`，手動同步時另執行 `hermes -p webmaster cron edit "$id" --reasoning-effort high`（`$id` 必須是 research 的 ID）。每日檢查上次成功的 window_end，滿三日才喚醒；`adapters/local-postgres/research-due.sh` 另行手動複製至 `~/.hermes/profiles/webmaster/scripts/`。指示也二次檢查日期。
-- `fsrs` 必須先確認正式程式、測試及依賴與本地 HEAD 一致。`uv run --offline --python 3.12 --with-requirements scripts/requirements-fsrs.txt python -m unittest discover tests/py`。`node --test tests/js/*.test.*` 測前端邏輯。
+- `fsrs` 必須先確認正式程式、測試及依賴與本地 HEAD 一致。`~/.local/share/webmaster/envs/fsrs/bin/python -B -m unittest discover tests/py`。`node --test tests/js/*.test.*` 測前端邏輯。 由 Fit Log `automation/recovery/setup-envs.sh` 建置固定版本環境，不依賴 uv 快取。
