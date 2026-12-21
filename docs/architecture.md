@@ -6,7 +6,7 @@
 
 | 元件 | 位置 | 職責 |
 | --- | --- | --- |
-| 網頁 | `index.html`、`base.css`、`desk.css`、`companions.css`、`theme.js`、`assets/`、`js/*.js`、`sw.js`、`manifest.webmanifest`（原始碼為靜態檔，私有部署須建置同源版本，可安裝的 PWA；目前由本機 Caddy 提供，GitHub Pages 為舊環境，見 README「部署」） | 登入、複習與評分、閱讀每日教材、單字庫、設定、離線使用 |
+| 網頁 | `index.html`、`base.css`、`desk.css`、`companions.css`、`theme.js`、`assets/`、`js/*.js`、`sw.js`、`manifest.webmanifest`（原始碼為靜態檔，私有部署須建置同源版本，可安裝的 PWA；目前由本機 Caddy 提供，舊 GitHub Pages 已停用，Actions 只跑測試，見 README「部署」） | 登入、複習與評分、閱讀每日教材、單字庫、設定、離線使用 |
 | 資料庫 | Supabase 架構的 Postgres（目前為本機 Docker 自架的 PostgreSQL 17＋GoTrue＋PostgREST），`supabase/migrations/` | 教材目錄、每人的評分紀錄與排程狀態、FSRS 計算、權限 |
 | 參數擬合 | Hermes webmaster 每月排程「Daily Vocab FSRS 參數擬合」，指示在 `schedule/optimizer.md`，程式在 `scripts/fit_fsrs.py` | 每月 1 日用官方 optimizer 擬合個人參數（R36） |
 | 排程任務 | Hermes webmaster 排程「Daily Vocab 每日教材」，指示在 `schedule/chatgpt-daily.md`，教材規格見 `schedule/prompt.md` | 每天 06:51 選字、寫教材、補齊使用者加的字、製作頑固字特訓、通知 Jeffrey |

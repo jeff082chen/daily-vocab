@@ -1,6 +1,8 @@
 # 每日英文單字本
 
-[開啟單字本](https://jeff082chen.github.io/daily-vocab/) · [直接閱讀](https://jeff082chen.github.io/daily-vocab/#reading) · [搜尋單字](https://jeff082chen.github.io/daily-vocab/#words)
+部署主機：[開啟單字本](http://127.0.0.1:8081/daily-vocab/) · [直接閱讀](http://127.0.0.1:8081/daily-vocab/#reading) · [搜尋單字](http://127.0.0.1:8081/daily-vocab/#words)
+
+手機、平板請先連上 Tailscale，再用私人 HTTPS 網址。`127.0.0.1` 只指向目前裝置。
 
 每天由排程加入 5 個以新聞為情境的進階單字，並以間隔重複安排複習。
 
@@ -19,7 +21,7 @@
 | 部署 | 狀態 | 內容 |
 | --- | --- | --- |
 | 本機（Mac） | **目前正式使用**，2026-12-19 起 | Docker Compose 執行 Caddy、GoTrue、PostgREST、PostgreSQL 17，網站只綁 `127.0.0.1:8081`；手機與平板經 Tailscale 私人 HTTPS 連線。排程由 Hermes webmaster 執行 |
-| GitHub Pages＋Supabase 雲端 | 舊環境，不再作為發布目標 | 停用 Pages 需在 GitHub Settings 另行確認；不會移除雲端資料庫。禁止兩邊同時寫入 |
+| GitHub Pages | **已停用**（2026-12-21 確認） | `test.yml` 只跑測試；不發布網站。停用 Pages 不會刪除舊 Supabase 資料庫 |
 
 - 兩套資料庫是各自獨立的副本，不會同步。不要兩邊同時寫入；排程只能連本機。
 - 排程的版本化指示與手動部署：[`automation/README.md`](automation/README.md)。
@@ -49,7 +51,7 @@
 
 ## 學習夥伴
 
-首頁、登入頁、AI 研究摘要與歷史紀錄跟著最新一份單字教材切換場景。每日閱讀則使用所選教材的主題。從[設定](https://jeff082chen.github.io/daily-vocab/#settings)進入「學習夥伴 → 七人編輯部」，可切換人物、六種動作和日夜場景。預覽不會改變教材、學習進度或全站外觀。
+首頁、登入頁、AI 研究摘要與歷史紀錄跟著最新一份單字教材切換場景。每日閱讀則使用所選教材的主題。從「設定 → 學習夥伴 → 七人編輯部」進入，可切換人物、六種動作和日夜場景。預覽不會改變教材、學習進度或全站外觀。
 
 登入前可看到最新主題名稱與場景，無須登入即可查詢的資料只有主題代碼。教材內容與個人資料仍需登入。AI 研究頁依單字本的陪伴偏好顯示同一位角色，摘要頁專注閱讀，歷史頁思考。選「完整互動」可開啟預寫的研究閱讀提示。
 
