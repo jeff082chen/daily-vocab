@@ -6,8 +6,8 @@
 
 | 元件 | 位置 | 職責 |
 | --- | --- | --- |
-| 網頁 | `index.html`、`base.css`、`desk.css`、`companions.css`、`theme.js`、`assets/`、`js/*.js`、`sw.js`、`manifest.webmanifest`（GitHub Pages，無 build，可安裝的 PWA） | 登入、複習與評分、閱讀每日教材、單字庫、設定、離線使用 |
-| 資料庫 | Supabase Postgres，`supabase/migrations/` | 教材目錄、每人的評分紀錄與排程狀態、FSRS 計算、權限 |
+| 網頁 | `index.html`、`base.css`、`desk.css`、`companions.css`、`theme.js`、`assets/`、`js/*.js`、`sw.js`、`manifest.webmanifest`（無 build，可安裝的 PWA；目前由本機 Caddy 提供，舊版在 GitHub Pages，見 README「部署」） | 登入、複習與評分、閱讀每日教材、單字庫、設定、離線使用 |
+| 資料庫 | Supabase 架構的 Postgres（目前為本機 Docker 自架的 PostgreSQL 17＋GoTrue＋PostgREST），`supabase/migrations/` | 教材目錄、每人的評分紀錄與排程狀態、FSRS 計算、權限 |
 | 參數擬合 | Hermes webmaster 每月排程「Daily Vocab FSRS 參數擬合」，指示在 `schedule/optimizer.md`，程式在 `scripts/fit_fsrs.py` | 每月 1 日用官方 optimizer 擬合個人參數（R36） |
 | 排程任務 | Hermes webmaster 排程「Daily Vocab 每日教材」，指示在 `schedule/chatgpt-daily.md`，教材規格見 `schedule/prompt.md` | 每天 06:51 選字、寫教材、補齊使用者加的字、製作頑固字特訓、通知 Jeffrey |
 | AI 研究摘要（獨立子系統） | `research.html`、`research-history.html`、`research/*`；資料在 `ai_research` schema；Hermes webmaster 排程「AI 研究與應用摘要」，指示在 `schedule/ai-research.md` | 每 3 天一次，06:57 整理 AI 研究與應用動態並存檔；網頁供授權帳號唯讀閱讀（見最後一節） |
@@ -177,7 +177,7 @@
 
 ## AI 研究摘要（獨立子系統）
 
-研究頁與單字本共用 GitHub Pages、Supabase 專案、帳號、service worker 及主題外觀。研究資料與學習流程各自獨立。
+研究頁與單字本共用同一個網站來源、資料庫、帳號、service worker 及主題外觀。研究資料與學習流程各自獨立。
 
 | | 單字本 | AI 研究摘要 |
 | --- | --- | --- |
@@ -205,7 +205,7 @@ migration：`20261210114745_create_ai_research_digest.sql`（結構與存檔函�
 
 ### 權限設計
 
-- 排程透過 Supabase 連接器以管理員身分執行 SQL，`save_report` 對 `anon`、`authenticated`、`service_role` 都沒有執行權限。「只透過 `save_report` 寫入、只動 `ai_research`」是 prompt 層的約定，與單字排程相同。
+- 本機排程以專用角色 `research_editor` 執行（見 `automation/adapters/local-postgres/`）；遷移前的雲端排程透過 Supabase 連接器以管理員身分執行 SQL。`save_report` 對 `anon`、`authenticated`、`service_role` 都沒有執行權限。「只透過 `save_report` 寫入、只動 `ai_research`」是 prompt 層的約定，與單字排程相同。
 - 瀏覽器（`authenticated`）對 `ai_research` 只有 schema `USAGE` 與 items、reports、report_items、readers 的 `SELECT`，沒有任何寫入權限，也讀不到 runs。四張表都啟用 RLS：讀者名單只能看到自己那一筆；其他三張表只有在讀者名單中的帳號才能讀。
 - 研究內容只透過 `public` 中的四個唯讀 RPC 取得：`research_access()`、`research_report(p_date)`、`research_report_dates(p_offset)`、`research_archive(p_offset, p_query, p_category)`。它們都是 `SECURITY INVOKER`，所以權限完全由上述 grant 與 RLS 決定；不在讀者名單的帳號呼叫時只會得到 false、null 或空陣列。`anon` 對這四個函式與 `ai_research` schema 都沒有權限。`ai_research` 不需要加入 Data API 的 exposed schemas。
 - 日期晚於今天（台北時間）的期數不會出現在最新摘要與日期列表中。歷史 RPC 每次最多回傳 51 筆（顯示 50 筆，多的一筆用來判斷是否還有下一頁），搜尋字串只取前 200 字並以 `strpos` 做不分大小寫的字面比對，`%`、`_` 不是萬用字元。

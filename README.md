@@ -8,11 +8,23 @@
 
 上圖使用示範教材與模擬進度。另可預覽[夜間首頁](docs/night.webp)與[閱讀查字](docs/reading.webp)。
 
-- 網頁：GitHub Pages 靜態頁面（`index.html` 與 `js/` 中的 ES modules，不需要 build），可安裝成 PWA，離線時也能複習，評分在連線後同步
-- 資料：Supabase。單字教材所有人共用，評分紀錄與複習進度每人獨立，由 Row Level Security 隔離；複習排程以 FSRS-6 在資料庫內計算
+- 網頁：靜態頁面（`index.html` 與 `js/` 中的 ES modules，不需要 build），可安裝成 PWA，離線時也能複習，評分在連線後同步
+- 資料：Supabase 架構（PostgreSQL＋Auth＋PostgREST）。單字教材所有人共用，評分紀錄與複習進度每人獨立，由 Row Level Security 隔離；複習排程以 FSRS-6 在資料庫內計算
 - 帳號採邀請制，頁面中的 Supabase publishable key 是設計上可公開的金鑰
 - 需求：[`docs/requirements.md`](docs/requirements.md)；架構：[`docs/architecture.md`](docs/architecture.md)
 - 另有獨立的「AI 研究摘要」頁面（[`research.html`](research.html)、[`research-history.html`](research-history.html)），只開放給授權帳號閱讀，見下方說明
+
+## 部署
+
+| 部署 | 狀態 | 內容 |
+| --- | --- | --- |
+| 本機（Mac） | **目前正式使用**，2026-12-19 起 | Docker Compose 執行 Caddy、GoTrue、PostgREST、PostgreSQL 17，網站只綁 `127.0.0.1:8081`；手機與平板經 Tailscale 私人 HTTPS 連線。排程由 Hermes webmaster 執行 |
+| GitHub Pages＋Supabase 雲端 | 遷移前的部署，尚未確認下線 | 本 repo 根目錄即 Pages 內容；資料在 Supabase 雲端專案 |
+
+- 兩套資料庫是各自獨立的副本，不會同步。不要兩邊同時寫入；排程只能連本機。
+- 排程的版本化指示與手動部署：[`automation/README.md`](automation/README.md)。
+- 本機網站的建置、加密備份與換機重建，兩站共用 Fit Log repo 的 [`automation/recovery/`](https://github.com/jeff082chen/fit-log/tree/main/automation/recovery)：`rebuild.sh` 產生本機版網站（改寫 `js/config.js` 的連線位址），`restore-db.sh` 還原資料庫，說明在 [README](https://github.com/jeff082chen/fit-log/blob/main/automation/recovery/README.md)。
+- Docker Compose、Caddy 設定、`.env`、LaunchAgent 等私人設定**不在 repo 裡**，只存在 Mac 的私有目錄與每日加密備份中；只有 GitHub 無法重建本機部署。
 
 ## 學習與同步
 
@@ -94,7 +106,7 @@ pip install -r scripts/requirements-fsrs.txt && python -m unittest discover test
 
 - **頁面**：[最新摘要](research.html) 顯示最近一期的完整摘要（今天有新的一期就顯示今天的，否則標明是最近一期），也可用 `research.html?date=YYYY-MM-DD` 開啟某一期；[歷史紀錄](research-history.html) 依日期列出各期，並可搜尋標題、來源、主題標籤與重點，依「研究動態／應用層面／前沿產品與模型發布」篩選，每頁 50 筆。單字本導覽列的「AI 研究」連結只對授權帳號顯示。長文依標題建立本期目錄，窄螢幕預設收合。
 - **登入與權限**：沿用單字本的帳號與登入狀態（同一個 Supabase session）。預設只有通知對象的帳號（`private.app_config.notify_user`）在讀者名單 `ai_research.readers` 中；其他受邀帳號與匿名訪客讀不到任何研究資料。研究內容只能透過四個唯讀 RPC 讀取。另有公開的 `latest_lesson_topic()` 供全站選取場景。研究頁不提供登出，登出請回到單字本的設定頁，以保留「還有未同步紀錄時不能登出」的保護。
-- **新增讀者**：需要管理員在 Supabase SQL editor 執行 `insert into ai_research.readers (user_id) values ('<auth.users 的 id>');`，移除則 `delete`。這是刻意不做成網頁功能的權限操作。
+- **新增讀者**：需要資料庫管理員執行 `insert into ai_research.readers (user_id) values ('<auth.users 的 id>');`，移除則 `delete`。本機部署在 Mac 終端機用 `docker exec -it webmaster-vocabdb-1 psql -U postgres -d postgres` 進入後執行；雲端舊站則在 Supabase SQL editor。這是刻意不做成網頁功能的權限操作。
 - **離線**：頁面與程式由 service worker 快取，但研究內容不存在裝置上（不寫入 IndexedDB），離線時頁面會說明需要連線。
 - **歷史資料**：2026-11-30、12-01、12-07 三期（34 項）由原 Claude 排程的「AI 摘要存檔」匯入（`supabase/data/ai_research_claude_archive.sql`）。舊存檔只保存各項目的重點，沒有完整全文，因此這三期的內容是依項目欄位排版，並在開頭註明。
 - 資料庫結構、權限設計與維護注意事項見 [`docs/architecture.md`](docs/architecture.md#ai-研究摘要獨立子系統)。
