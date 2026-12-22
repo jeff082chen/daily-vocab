@@ -5,7 +5,7 @@
 import { setupCover } from './cover.js';
 import { SB_URL, SB_KEY } from '../js/config.js';
 import { taipeiDate, requestedDate, dateGiven, pageRows } from './model.js';
-import { node, renderMarkdown, dateCard, archiveCard } from './render.js';
+import { node, renderMarkdown, renderIssue, dateCard, archiveCard } from './render.js';
 
 const $ = (id) => document.getElementById(id);
 const status = $('status'), reader = $('reader'), login = $('login'), retry = $('retry');
@@ -66,7 +66,9 @@ async function loadReport(token) {
     node('p', '涵蓋 ' + data.window_start + ' 至 ' + data.window_end, 'meta'));
   if (!wanted && dateGiven(location.search)) head.append(node('p', '網址中的日期格式不正確，以下為最近一期摘要。', 'note'));
   else if (!wanted && data.report_date !== today) head.append(node('p', '今天沒有新的摘要，以下為最近一期已存檔的摘要。', 'note'));
-  renderMarkdown(target, data.markdown);
+  target.classList.toggle('issue', !!data.content);
+  if (data.content) renderIssue(target, data.content);
+  else renderMarkdown(target, data.markdown);
   // The index is rebuilt from safe text, and removed together with the article on sign-out.
   let headings = [...target.querySelectorAll('h2')];
   if (headings.length < 2) headings = [...target.querySelectorAll('h3')];

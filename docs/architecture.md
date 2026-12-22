@@ -195,11 +195,12 @@
 ### 資料庫
 
 - `ai_research.items`：每個研究項目一筆，以 `canonical_url`、無版本號的 `arxiv_id`、小寫 `doi` 三個唯一鍵去重；`first_covered` 為第一次收錄的日期。
-- `ai_research.reports`：每期一筆（主鍵 `report_date`），保存涵蓋期間、完整 Markdown 與排程送出的 JSON payload。
+- `ai_research.reports`：每期一筆（主鍵 `report_date`），保存涵蓋期間、網頁顯示的 Markdown、每個來源一筆的 JSON payload，以及 2026-12-22 起的結構化正本 `content`（之前的期數為 null，照原 Markdown 顯示）。
 - `ai_research.report_items`：某一期收錄了哪些項目，含當期排名、分類（`research`／`applied`／`release`）、當期重點與「新進展」理由 `update_reason`。同一項目有實質新進展時可在後續期數再次收錄。
 - `ai_research.runs`：每次排程執行的紀錄（started／saved／failed）。只有管理員可讀。
 - `ai_research.readers`：可以閱讀研究摘要的帳號（allowlist）。
-- `ai_research.save_report(run_id, date, start, end, markdown, items)`：排程唯一的寫入方式。在一個交易中驗證排名連續、依研究、應用、發布排序、前兩類各最多 15 項、發布不限項數、項目未曾收錄（除非附 `update_reason`），然後寫入 reports、items、report_items 並把 run 標為 saved。同一天以相同內容重送會回傳 `already_saved`，內容不同則拒絕，所以排程在不確定是否寫入成功時可以安全重試。
+- `ai_research.save_issue(run_id, date, start, end, content)`：2026-12-22 起排程唯一的寫入方式（`20261222060000_research_structured_issue.sql`）。排程只填內容，不決定版面：`issue_problems` 一次列出所有結構問題（分類順序、應用的 tier 與 A1–C2 方向、發布的廠商與狀態、https 來源、未涵蓋方向的說明、廠商查核），`render_issue` 由內容產生唯一版面的 Markdown（主題覆蓋檢核表依各項 coverage 產生），再把每個來源展開成 payload，交給 `save_report` 去重與寫入，最後存下 `content`。每項的 `summary` 成為 report_items 的重點，所以歷史紀錄卡片顯示的是該項的結論或摘要。以相同內容重送回傳 `already_saved`。測試見 `tests/db/research_issue.test.sql`。
+- `ai_research.save_report(run_id, date, start, end, markdown, items)`：舊的寫入方式，現在由 `save_issue` 內部呼叫。在一個交易中驗證排名連續、依研究、應用、發布排序、前兩類各最多 15 項、發布不限項數、項目未曾收錄（除非附 `update_reason`），然後寫入 reports、items、report_items 並把 run 標為 saved。同一天以相同內容重送會回傳 `already_saved`，內容不同則拒絕，所以排程在不確定是否寫入成功時可以安全重試。
 
 新增的 `20261219042728_research_release_category.sql` 支援發布分類。只有明確指定的手動升級（`chatgpt-3d-upgrade`）可將舊兩類報告補成三類，須保持日期範圍、舊條目（排名除外）與原文重點。已含發布分類時不能再升級。測試見 `tests/db/research_releases.test.sql`。
 
@@ -209,9 +210,9 @@ migration：`20261210114745_create_ai_research_digest.sql`（結構與存檔函�
 
 ### 權限設計
 
-- 本機排程以專用角色 `research_editor` 執行（見 `automation/adapters/local-postgres/`）；遷移前的雲端排程透過 Supabase 連接器以管理員身分執行 SQL。`save_report` 對 `anon`、`authenticated`、`service_role` 都沒有執行權限。「只透過 `save_report` 寫入、只動 `ai_research`」是 prompt 層的約定，與單字排程相同。
+- 本機排程以專用角色 `research_editor` 執行，且只透過 `automation/adapters/local-postgres/research_save.py`（start、history、check、save、notice、fail、render）存取資料庫；存檔後 Inbox 只收到工具印出的簡短通知與網頁連結，全文只在網頁。網頁連結取自 `$DAILY_VOCAB_SITE` 或 `~/.local/share/webmaster/research-site.txt`，不入庫。遷移前的雲端排程透過 Supabase 連接器以管理員身分執行 SQL。`save_report` 對 `anon`、`authenticated`、`service_role` 都沒有執行權限。「只透過 `save_report` 寫入、只動 `ai_research`」是 prompt 層的約定，與單字排程相同。
 - 瀏覽器（`authenticated`）對 `ai_research` 只有 schema `USAGE` 與 items、reports、report_items、readers 的 `SELECT`，沒有任何寫入權限，也讀不到 runs。四張表都啟用 RLS：讀者名單只能看到自己那一筆；其他三張表只有在讀者名單中的帳號才能讀。
-- 研究內容只透過 `public` 中的四個唯讀 RPC 取得：`research_access()`、`research_report(p_date)`、`research_report_dates(p_offset)`、`research_archive(p_offset, p_query, p_category)`。它們都是 `SECURITY INVOKER`，所以權限完全由上述 grant 與 RLS 決定；不在讀者名單的帳號呼叫時只會得到 false、null 或空陣列。`anon` 對這四個函式與 `ai_research` schema 都沒有權限。`ai_research` 不需要加入 Data API 的 exposed schemas。
+- 研究內容只透過 `public` 中的四個唯讀 RPC 取得：`research_access()`、`research_report(p_date)`、`research_report_dates(p_offset)`、`research_archive(p_offset, p_query, p_category)`。它們都是 `SECURITY INVOKER`，所以權限完全由上述 grant 與 RLS 決定；不在讀者名單的帳號呼叫時只會得到 false、null 或空陣列。`anon` 對這四個函式與 `ai_research` schema 都沒有權限。`ai_research` 不需要加入 Data API 的 exposed schemas。歷史紀錄的 `research_archive` 以「某期的某個編號」為一張卡，合併的多個來源放在同一張卡的 `sources` 中。
 - 日期晚於今天（台北時間）的期數不會出現在最新摘要與日期列表中。歷史 RPC 每次最多回傳 51 筆（顯示 50 筆，多的一筆用來判斷是否還有下一頁），搜尋字串只取前 200 字並以 `strpos` 做不分大小寫的字面比對，`%`、`_` 不是萬用字元。
 - 新增或移除讀者只能由管理員直接修改 `ai_research.readers`。
 
@@ -219,13 +220,15 @@ migration：`20261210114745_create_ai_research_digest.sql`（結構與存檔函�
 
 本期目錄取自已渲染標題的純文字，使用本頁產生的章節序號，隨摘要一起清除。摘要內容由排程從網頁整理而來，視為不可信資料。`render.js` 只用 `createElement` 與文字節點建立 DOM，不解析 HTML，因此內容中的 `<script>`、`<img onerror>` 等都只會顯示為文字。支援的 Markdown 子集：標題、段落、項目與編號清單、引言、程式碼區塊、分隔線、簡單表格、粗體、斜體、行內程式碼、`[文字](https://…)` 與裸露的 https 網址。連結只接受不含帳密的 `https:` 網址，其他（`javascript:`、`data:`、`http:`）一律顯示為文字，外部連結加上 `rel="noopener noreferrer"`。`tests/js/research.test.js` 以沒有 HTML 解析器的假 DOM 驗證這些規則。
 
+有結構化內容（`content`）的期數不走 Markdown：`renderIssue` 把研究、應用、發布與來源限制各做成可收合的區塊，每區的項目是一列可左右滑動的字卡（scroll-snap，加上前後按鈕與方向鍵，列高跟著目前這張卡），原文連結收在每張卡的「原文（n）」裡，點了才展開；主題覆蓋檢核與廠商查核也預設收起。歷史紀錄卡片的多個來源同樣收在「原文」裡。沒有 `content` 的舊期數照原 Markdown 顯示。
+
 ### 登入狀態
 
 研究頁建立自己的 supabase-js client，與單字本共用瀏覽器中同一份 session，所以在任一頁登入或登出都會反映到另一頁。換帳號、登出或權限變更時，頁面清空內容並以版本號丟棄過期的回應；回到分頁時（每分鐘最多一次）重新確認 `research_access()`，權限被撤銷就清空畫面，仍有權限則保留已載入的分頁與搜尋結果。離線且 session 過期時顯示離線說明，而不是要求輸入密碼。
 
 ### 維護注意事項
 
-- 修改摘要 prompt：先改 `schedule/ai-research.md`，合併後手動套用到 Hermes webmaster 的排程設定。輸出的 JSON 欄位須與 `save_report` 一致。
+- 修改摘要 prompt：先改 `schedule/ai-research.md`，合併後手動套用到 Hermes webmaster 的排程設定。issue 的欄位須與 `issue_problems` 一致。
 - 變更 `ai_research` 結構或 RPC：新增 migration 並補 `tests/db/research.test.sql`，不要修改已套用的 migration。新增 RPC 時記得 `revoke ... from public, anon, authenticated, service_role` 再只 grant 給 `authenticated`，因為 Supabase 預設會把 `public` schema 中新函式的執行權給所有角色。
 - 新增 `research/` 檔案時要加進 `sw.js` 的 `SHELL`（`tests/js/research.test.js` 會檢查），並更新 `VERSION`。
 - `supabase/data/ai_research_claude_archive.sql` 是已在正式環境執行過的一次性匯入，重跑時會略過已存在的日期。

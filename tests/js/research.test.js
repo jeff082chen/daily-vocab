@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import {
-  taipeiDate, requestedDate, dateGiven, httpsUrl, trimBareUrl, tableCells, isTableRule, pageRows, reportHref,
+  taipeiDate, requestedDate, dateGiven, httpsUrl, trimBareUrl, tableCells, isTableRule, pageRows, reportHref, issueSections,
 } from '../../research/model.js';
 
 // A minimal DOM: enough for research/render.js, with no HTML parser at all. If the renderer ever relied on
@@ -16,14 +16,15 @@ class El {
   get textContent() { return this.children.map((c) => c.textContent).join(''); }
   set innerHTML(_) { throw new Error('innerHTML used'); }
   setAttribute(k, v) { this.attrs[k] = String(v); }
+  addEventListener(type, fn) { (this.listeners ||= {})[type] = fn; }
 }
 globalThis.document = { createElement: (t) => new El(t), createTextNode: (t) => new Text(t) };
-const { renderMarkdown, archiveCard, dateCard } = await import('../../research/render.js');
+const { renderMarkdown, renderIssue, archiveCard, dateCard } = await import('../../research/render.js');
 
 const all = (el, out = []) => { if (el instanceof El) { out.push(el); el.children.forEach((c) => all(c, out)); } return out; };
 const render = (md) => { const root = new El('article'); renderMarkdown(root, md); return root; };
 const SAFE_TAGS = new Set(['ARTICLE', 'P', 'H2', 'H3', 'UL', 'OL', 'LI', 'STRONG', 'EM', 'CODE', 'PRE', 'A', 'SPAN', 'HR',
-  'BLOCKQUOTE', 'DIV', 'TABLE', 'THEAD', 'TBODY', 'TR', 'TH', 'TD', 'H3', 'ARTICLE']);
+  'BLOCKQUOTE', 'DIV', 'TABLE', 'THEAD', 'TBODY', 'TR', 'TH', 'TD', 'H3', 'ARTICLE', 'DETAILS', 'SUMMARY', 'BUTTON']);
 
 test('Taipei dates and ?date= validation', () => {
   assert.equal(taipeiDate(new Date('2026-12-13T16:01:00Z')), '2026-12-14');
@@ -113,6 +114,74 @@ test('research pages stay separate from the vocabulary app and are in the offlin
     ['latest_lesson_topic','research_access','research_archive','research_report','research_report_dates']);
   assert.ok(!/innerHTML|insertAdjacentHTML|outerHTML|document\.write/.test(code), 'no HTML string sinks');
   assert.ok(index.includes('id="nav-research" hidden'), 'the research link starts hidden');
+});
+
+test('an entry with several sources lists each link on one card', () => {
+  const card = archiveCard({ zh: '合併兩篇', title: 'Paper A', url: 'https://a.example/1', category: 'research', source: 'Lab',
+    published: '2026-12-20', note: '結論。', topics: [], report_date: '2026-12-22', rank: 1,
+    sources: [{ title: 'Paper A', url: 'https://a.example/1', source: 'Lab', published: '2026-12-20' },
+      { title: '<b>B</b>', url: 'javascript:alert(1)', source: 'Other', published: '2026-12-21' },
+      { title: 'Paper C', url: 'https://c.example/3', source: 'Other', published: '2026-12-21' }] });
+  const els = all(card);
+  for (const el of els) assert.ok(SAFE_TAGS.has(el.tagName), el.tagName);
+  assert.deepEqual(els.filter((e) => e.tagName === 'A').map((a) => a.href),
+    ['https://a.example/1', 'https://c.example/3', 'research.html?date=2026-12-22']);
+  assert.equal(els.find((e) => e.tagName === 'H3').textContent, '合併兩篇');
+  assert.ok(card.textContent.includes('<b>B</b>'), 'unsafe link stays text');
+  const single = archiveCard({ zh: '單篇', title: 'Only', url: 'https://a.example/9', category: 'applied', source: 'Lab',
+    published: '2026-12-20', note: 'n', topics: [], sources: [{ title: 'Only', url: 'https://a.example/9', source: 'Lab', published: '2026-12-20' }] });
+  assert.deepEqual(all(single).filter((e) => e.tagName === 'A').map((a) => a.href), ['https://a.example/9']);
+});
+
+test('structured issues: collapsible categories, swipeable cards, folded sources', () => {
+  const src = (url, extra = {}) => ({ title: 'T ' + url, url, source: 'Lab', published: '2026-12-21', ...extra });
+  const content = {
+    intro: '範圍延伸 **一天**',
+    entries: [
+      { category: 'research', headline: '<img onerror=x> 研究', summary: '結論一。', body: '- 點一\n- 點二', limits: '內部評測。',
+        sources: [src('https://a.example/1'), src('javascript:alert(1)')] },
+      { category: 'research', headline: '研究二', summary: '結論二。', limits: '小樣本。', sources: [src('https://a.example/2')] },
+      { category: 'applied', tier: 2, coverage: ['B1', 'A1'], headline: '工具', summary: '新做法。', limits: '廠商自測。',
+        update_reason: '新版', sources: [src('https://a.example/3')] },
+    ],
+    coverage_notes: { A2: '沒有合格內容' },
+    vendors: [{ vendor: 'Lab', result: '<b>無</b>' }],
+    limitations: ['某站無法載入'],
+  };
+  assert.deepEqual(issueSections(content).map((s) => s.entries.map((e) => e.n)), [[1, 2], [3], []]);
+  const root = new El('article');
+  renderIssue(root, content);
+  const els = all(root);
+  for (const el of els) assert.ok(SAFE_TAGS.has(el.tagName), el.tagName);
+  const cats = root.children.filter((c) => c.tagName === 'DETAILS');
+  assert.deepEqual(cats.map((d) => d.children[0].children[0].textContent), ['研究動態', '應用層面', '前沿產品與模型發布', '來源與工具限制']);
+  assert.deepEqual(cats.map((d) => d.open), [true, true, true, false], 'categories open, limitations folded');
+  assert.equal(cats[0].children[0].children[1].textContent, '2 項');
+  const cards = els.filter((e) => e.className === 'issue-card');
+  assert.equal(cards.length, 3);
+  assert.ok(cards[0].textContent.includes('<img onerror=x> 研究'), 'headline is text');
+  assert.ok(cards[0].textContent.startsWith('#1'));
+  assert.ok(cards[2].textContent.startsWith('#3第二優先'), 'number and tier chip');
+  assert.ok(cards[2].textContent.includes('新進展： 新版'));
+  assert.deepEqual(all(cards[2]).filter((e) => e.className === 'pill').map((e) => e.textContent), ['A1 agent 架構與 harness', 'B1 安全、隱私與合規工具']);
+  const refs = all(cards[0]).find((e) => e.className === 'refs');
+  assert.equal(refs.open, undefined, 'sources start folded');
+  assert.equal(refs.children[0].textContent, '原文（2）');
+  assert.deepEqual(all(refs).filter((e) => e.tagName === 'A').map((a) => a.href), ['https://a.example/1'], 'only https links');
+  assert.equal(els.filter((e) => e.tagName === 'UL' && e.className !== 'refs')[0].children.length, 2);
+  const deck = els.find((e) => e.className === 'deck');
+  assert.equal(deck.attrs.role, 'region');
+  assert.ok(deck.listeners.scroll && deck.listeners.keydown);
+  const pos = els.find((e) => e.className === 'pos');
+  assert.equal(pos.textContent, '第 1 張，共 2 張');
+  const [prev, next] = els.filter((e) => e.tagName === 'BUTTON');
+  assert.equal(prev.disabled, true); assert.equal(next.disabled, false);
+  next.listeners.click();
+  assert.equal(pos.textContent, '第 2 張，共 2 張');
+  const tds = els.filter((e) => e.tagName === 'TD').map((e) => e.textContent);
+  assert.deepEqual(tds.slice(0, 6), ['A1 agent 架構與 harness', '#3', '', 'A2 agent 能力與工程機制', '未收錄', '沒有合格內容']);
+  assert.ok(tds.includes('<b>無</b>'), 'vendor result stays text');
+  assert.equal(all(cats[2]).find((e) => e.className === 'meta').textContent, '本期沒有收錄項目。');
 });
 
 test('release records have their own archive label and filter', () => {

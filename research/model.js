@@ -52,3 +52,21 @@ export function pageRows(rows, size = PAGE) {
 
 export const categoryLabel = (c) => (c === 'research' ? '研究動態' : c === 'applied' ? '應用層面' : c === 'release' ? '前沿產品與模型發布' : '未分類');
 export const reportHref = (date) => 'research.html?date=' + encodeURIComponent(date);
+
+// Structured issues (reports.content): the same direction names the database uses in its Markdown.
+export const DIRECTIONS = [['A1', 'agent 架構與 harness'], ['A2', 'agent 能力與工程機制'], ['A3', '開源 agent 框架'],
+  ['A4', '推論與部署工具'], ['A5', 'MCP 工程'], ['A6', '專業領域 skill 與工作流程'], ['A7', 'AI 使用方法論與人機協作'],
+  ['B1', '安全、隱私與合規工具'], ['B2', 'AI 法律爭端'], ['C1', '模型比較'], ['C2', '評測工具與 leaderboard']];
+export const tierLabel = (t) => ({ 1: '第一優先', 2: '第二優先', 3: '第三優先' })[t] || '';
+export const CATEGORIES = ['research', 'applied', 'release'];
+
+// Numbers entries by their position and groups them by category, in display order.
+export function issueSections(content) {
+  const entries = Array.isArray(content?.entries) ? content.entries : [];
+  const groups = new Map(CATEGORIES.map((c) => [c, []]));
+  entries.forEach((e, i) => { if (e && groups.has(e.category)) groups.get(e.category).push({ ...e, n: i + 1 }); });
+  return CATEGORIES.map((c) => ({ category: c, entries: groups.get(c) }));
+}
+
+// "第 2 張，共 9 張" for the deck position line.
+export const deckPosition = (i, total) => `第 ${i + 1} 張，共 ${total} 張`;
