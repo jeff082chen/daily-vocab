@@ -21,4 +21,6 @@ do $$ declare f record; t text; begin
 end $$;
 grant usage,select on all sequences in schema ai_research to research_editor;
 grant execute on function ai_research.save_report(uuid,date,date,date,text,jsonb) to research_editor;
+grant execute on function ai_research.save_issue(uuid,date,date,date,jsonb),ai_research.issue_problems(date,jsonb),
+ ai_research.render_issue(date,date,jsonb),ai_research.render_coverage(jsonb),ai_research.coverage_directions() to research_editor;
 commit;

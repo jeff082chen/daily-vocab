@@ -116,9 +116,19 @@ export function dateCard(r) {
 
 export function archiveCard(r) {
   const card = node('article', null, 'item'), h = node('h3');
-  h.append(external(r.zh || r.title, r.url));
+  // An entry that cites several sources lists each of them; a single source stays the heading link.
+  const sources = Array.isArray(r.sources) && r.sources.length > 1 ? r.sources : null;
+  h.append(sources ? node('span', r.zh || r.title) : external(r.zh || r.title, r.url));
   card.append(h);
-  if (r.title && r.title !== r.zh) card.append(node('p', r.title, 'meta en'));
+  if (sources) {
+    const list = node('ul', null, 'sources');
+    for (const s of sources) {
+      const li = node('li');
+      li.append(external(s.title || s.url, s.url), node('span', ' · ' + s.source + ' · ' + s.published, 'meta'));
+      list.append(li);
+    }
+    card.append(list);
+  } else if (r.title && r.title !== r.zh) card.append(node('p', r.title, 'meta en'));
   const meta = node('div', null, 'tags');
   const cls = r.category === 'research' || r.category === 'applied' || r.category === 'release' ? ' ' + r.category : '';
   meta.append(node('span', categoryLabel(r.category), 'pill' + cls), node('span', r.source + ' · 發布 ' + r.published, 'meta'));

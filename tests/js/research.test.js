@@ -115,6 +115,23 @@ test('research pages stay separate from the vocabulary app and are in the offlin
   assert.ok(index.includes('id="nav-research" hidden'), 'the research link starts hidden');
 });
 
+test('an entry with several sources lists each link on one card', () => {
+  const card = archiveCard({ zh: '合併兩篇', title: 'Paper A', url: 'https://a.example/1', category: 'research', source: 'Lab',
+    published: '2026-12-20', note: '結論。', topics: [], report_date: '2026-12-22', rank: 1,
+    sources: [{ title: 'Paper A', url: 'https://a.example/1', source: 'Lab', published: '2026-12-20' },
+      { title: '<b>B</b>', url: 'javascript:alert(1)', source: 'Other', published: '2026-12-21' },
+      { title: 'Paper C', url: 'https://c.example/3', source: 'Other', published: '2026-12-21' }] });
+  const els = all(card);
+  for (const el of els) assert.ok(SAFE_TAGS.has(el.tagName), el.tagName);
+  assert.deepEqual(els.filter((e) => e.tagName === 'A').map((a) => a.href),
+    ['https://a.example/1', 'https://c.example/3', 'research.html?date=2026-12-22']);
+  assert.equal(els.find((e) => e.tagName === 'H3').textContent, '合併兩篇');
+  assert.ok(card.textContent.includes('<b>B</b>'), 'unsafe link stays text');
+  const single = archiveCard({ zh: '單篇', title: 'Only', url: 'https://a.example/9', category: 'applied', source: 'Lab',
+    published: '2026-12-20', note: 'n', topics: [], sources: [{ title: 'Only', url: 'https://a.example/9', source: 'Lab', published: '2026-12-20' }] });
+  assert.deepEqual(all(single).filter((e) => e.tagName === 'A').map((a) => a.href), ['https://a.example/9']);
+});
+
 test('release records have their own archive label and filter', () => {
   const card = archiveCard({ zh: '新版', title: 'Release', category: 'release',
     source: 'Lab', url: 'https://example.com/model', published: '2026-12-19', topics: [] });
