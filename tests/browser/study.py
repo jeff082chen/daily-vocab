@@ -35,6 +35,11 @@ FIXTURE = r"""(() => {
     days[0].passage_en=days[0].passage_en.repeat(4);
   }
   if (location.search.includes('queued=1')) my_cards.splice(2,1);
+  const review=location.search.includes('review=1');
+  if (review) {
+    days[0].new_words=[]; days[0].weak=['0','1','2'];
+    for (const c of my_cards) if (c.introduced_on===today) c.introduced_on=yesterday;
+  }
   const db={words,days,my_cards,word_requests:[],word_feedback:[]};
   let session=location.search.includes('guest=1') ? null : {user:{id:'mock-user'}}, notify;
   window.calls=[];
@@ -64,7 +69,8 @@ FIXTURE = r"""(() => {
         if (args.p_kind==='grade') card.last_review=today;
         return {data:[card]};
       }
-      return {data:({today_plan:{auto:3,cap:5,started:3,limit:30,target:3,due_left:1,forecast:0},
+      return {data:({today_plan:review ? {auto:0,cap:5,started:0,lesson:0,custom:0,backlog:0,limit:30,target:0,
+          due_left:45,forecast:3,extra:0,skipped:false,review_day:true} : {auto:3,cap:5,started:3,limit:30,target:3,due_left:1,forecast:0},
         research_access:true, my_calibration:[], research_report_dates:[], research_archive:[],
         research_report:{report_date:today,window_start:yesterday,window_end:today,markdown:'## First\n\ntext\n\n## Second'}
       })[name]??null};
@@ -89,7 +95,7 @@ def run(browser, url, width):
         if "guest=1" in path:
             p.wait_for_selector("#login" if path.startswith("research") else "#auth")
         else:
-            p.wait_for_selector(".passage" if "queued=1" in path else "#reader" if path else "#reveal")
+            p.wait_for_selector(".passage" if "queued=1" in path or "review=1" in path else "#reader" if path else "#reveal")
         return p
 
     def fits():
@@ -309,6 +315,15 @@ def run(browser, url, width):
         b.wait_for_function("document.querySelector('#sync').hidden")
         sent = a.evaluate("sent") + b.evaluate("sent")
         assert [e["p_kind"] for e in sent] == ["archive"], sent
+    # A review day: no new words, the passage reviews weak old words (R10).
+    p = open_page("?review=1#reading")
+    assert "本期複習字" in p.inner_text(".reading-side .fresh") and "本期單字" not in p.inner_text(".reading-side .fresh")
+    assert p.locator(".reading-side .fresh .wordline").count() == 3
+    assert "複習日" in p.inner_text(".reader .eyebrow")
+    fits()
+    p.click("#nav-today")
+    assert "今天是複習日" in p.inner_text("#newwords")
+    p.close()
     assert not errors, errors
     ctx.close()
     print(f"Passed {width}px", flush=True)
