@@ -51,9 +51,15 @@ begin
   perform public.start_todays_words();
   p := public.today_plan();
   perform pg_temp.check(p @> '{"lesson":3,"custom":0,"backlog":0,"due_left":7}', 'load reduces lesson first: '|| p::text);
-  update public.user_cards set due=t+8 where user_id=u and due=t;
+  -- Reviewing today's cards does not lower the load, so it brings nothing back (2026-12-22).
+  update public.user_cards set due=t+3, last_review=t where user_id=u and due=t;
   perform public.start_todays_words();
-  perform pg_temp.check(public.today_plan() @> '{"lesson":5,"custom":2,"backlog":1}', 'recovery after reviews');
+  p := public.today_plan();
+  perform pg_temp.check(p @> '{"lesson":3,"custom":0,"backlog":0,"due_left":7}', 'no refill after reviews: '|| p::text);
+  -- A real drop in load (here the reviewed cards are archived) still tops up on the next load.
+  update public.user_cards set archived=true where user_id=u and last_review=t;
+  perform public.start_todays_words();
+  perform pg_temp.check(public.today_plan() @> '{"lesson":5,"custom":2,"backlog":1}', 'recovery after the load drops');
 end $$;
 
 -- Cutover from the old shared quota: yesterday's carryover plus four lesson words.

@@ -4,7 +4,7 @@
 import { $, esc, marked, safeUrl, uuid } from './util.js';
 import { taipeiToday, diffDays, relDay } from './date.js';
 import { reconcileQueue, figures as countFigures, isKnown } from './queue.js';
-import { FILTERS, bankRows, intakeText } from './bank.js?v=slots';
+import { FILTERS, bankRows, intakeText } from './bank.js?v=review';
 import { Outbox, applyEvent } from './outbox.js';
 import { buildMatcher, annotate } from './lemma.js';
 import { lessonItems, shuffled, stemParts, score } from './comprehension.js';
@@ -493,6 +493,9 @@ function wordList(ids, group) {
   }).join('');
 }
 
+// A review day (R10): the scheduled task wrote no new words, only a passage around weak old words.
+const reviewDay = day => !!day && !(day.new_words || []).length && !!(day.weak || []).length;
+
 function currentLesson() {
   return state.days.find(x => x.date === state.selDay) || state.days[0];
 }
@@ -651,7 +654,7 @@ function renderDay() {
   const ids = groupIds('today');
   $('#fresh-count').textContent = ids.length;
   $('#newwords').innerHTML = ids.length ? wordList(ids,'today') :
-    `<div class="empty">${state.loaded ? state.plan?.skipped ? '今天已暫停新字。' : '今天尚未排入新字。' : '讀取中…'}
+    `<div class="empty">${state.loaded ? state.plan?.skipped ? '今天已暫停新字。' : state.plan?.review_day ? '今天是複習日，沒有新字。' : '今天尚未排入新字。' : '讀取中…'}
     ${state.plan ? '<button class="link" data-dialog="plan">查看新字安排</button>' : ''}</div>`;
   const plan = state.plan;
   $('#intake').innerHTML = plan ? `<p>${esc(intakeText(plan))}</p>
@@ -665,7 +668,7 @@ function renderDay() {
     $('#p-new').innerHTML = $('#passage-box').innerHTML = `<p class="empty">${state.loaded ? '目前沒有教材。' : esc(state.status)}</p>`;
     return;
   }
-  const desc = day => `<p class="eyebrow">${esc(topics[day.topic] || day.topic)} <span>·</span> ${esc(day.hook?.source || 'Daily Vocab')} <span>·</span> ${esc(day.date.slice(5).replace('-','/'))}</p>`;
+  const desc = day => `<p class="eyebrow">${reviewDay(day) ? '複習日 <span>·</span> ' : ''}${esc(topics[day.topic] || day.topic)} <span>·</span> ${esc(day.hook?.source || 'Daily Vocab')} <span>·</span> ${esc(day.date.slice(5).replace('-','/'))}</p>`;
   $('#p-new').innerHTML = `<a href="#reading" data-latest class="story">
     ${desc(recent)}<h3 lang="en">${esc(recent.hook?.title || '短文練習')}</h3>
     <p class="excerpt" lang="en">${marked(recent.passage_en)}</p>
@@ -714,8 +717,10 @@ function renderDay() {
       <div id="peek" aria-live="polite">${practice ? questionHtml() : peekHtml()}</div>
       ${practice ? `<section class="panel"><h2>句意練習</h2><p class="meta">點選題號或文中標記的字作答。</p>
         <div id="progress-list">${progressHtml()}</div></section>` : ''}
-      <div class="panel fresh" ${practice ? 'hidden' : ''}><h2>${icon('book')}本期單字</h2>${wordList(words,'lesson')}
-      ${weak.length ? `<h3>延伸複習</h3>${wordList(weak,'weak')}` : ''}</div>
+      <div class="panel fresh" ${practice ? 'hidden' : ''}>${reviewDay(d)
+        ? `<h2>${icon('book')}本期複習字</h2><p class="meta">複習日沒有新字，短文用你掌握度較低的舊字寫成。</p>${wordList(weak,'weak')}`
+        : `<h2>${icon('book')}本期單字</h2>${wordList(words,'lesson')}
+      ${weak.length ? `<h3>延伸複習</h3>${wordList(weak,'weak')}` : ''}`}</div>
     </aside>`;
   updateReadingArt();
 }

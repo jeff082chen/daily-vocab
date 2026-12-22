@@ -67,4 +67,6 @@ test('plan reports actual starts and a reduced lesson allowance separately', () 
   assert.match(intakeText(plan), /8 個新字。當日教材 5 個、自訂 2 個、補學 1 個/);
   assert.match(intakeText({...plan,auto:2,due_left:45,forecast:15}), /暫停自訂與補學/);
   assert.match(intakeText({...plan,cap:0,auto:0}), /關閉自動/);
+  assert.match(intakeText({...plan,review_day:true,lesson:0,auto:0,due_left:45}), /今天是複習日.*自訂與補學也暫停/);
+  assert.doesNotMatch(intakeText({...plan,review_day:true,lesson:0}), /暫停/);
 });

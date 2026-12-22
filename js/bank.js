@@ -67,8 +67,10 @@ export function intakeText(plan) {
   if (plan.skipped) return '今天已暫停新字。';
   if (plan.lesson != null) {
     const counts = `今天開始學 ${plan.started} 個新字。當日教材 ${plan.lesson} 個、自訂 ${plan.custom} 個、補學 ${plan.backlog} 個。`;
-    const why = !plan.cap ? '已關閉自動排入新字。' : plan.auto < plan.cap
-      ? `複習量偏高（待複習 ${plan.due_left} 個、未來七天日均 ${plan.forecast} 個、門檻 ${plan.limit}）。當日教材減為最多 ${plan.auto} 個，暫停自訂與補學。`
+    const high = plan.cap && plan.auto < plan.cap;
+    const why = !plan.cap ? '已關閉自動排入新字。'
+      : plan.review_day ? '今天是複習日：複習量超過門檻，排程沒有產生新字，短文改用掌握度較低的舊字。' + (high ? '自訂與補學也暫停。' : '')
+      : high ? `複習量偏高（今天到期 ${plan.due_left} 個、未來七天日均 ${plan.forecast} 個、門檻 ${plan.limit}）。當日教材減為最多 ${plan.auto} 個，暫停自訂與補學。`
       : '';
     return counts + why + (plan.extra ? `今天另申請多學 ${plan.extra} 個，已排入的字算在上方總數內。` : '');
   }
