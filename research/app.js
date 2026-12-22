@@ -66,6 +66,7 @@ async function loadReport(token) {
     node('p', '涵蓋 ' + data.window_start + ' 至 ' + data.window_end, 'meta'));
   if (!wanted && dateGiven(location.search)) head.append(node('p', '網址中的日期格式不正確，以下為最近一期摘要。', 'note'));
   else if (!wanted && data.report_date !== today) head.append(node('p', '今天沒有新的摘要，以下為最近一期已存檔的摘要。', 'note'));
+  target.classList.toggle('issue', !!data.content);
   if (data.content) renderIssue(target, data.content);
   else renderMarkdown(target, data.markdown);
   // The index is rebuilt from safe text, and removed together with the article on sign-out.

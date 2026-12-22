@@ -161,7 +161,7 @@ test('structured issues: collapsible categories, swipeable cards, folded sources
   assert.equal(cards.length, 3);
   assert.ok(cards[0].textContent.includes('<img onerror=x> 研究'), 'headline is text');
   assert.ok(cards[0].textContent.startsWith('#1'));
-  assert.ok(cards[2].textContent.startsWith('#3 · 第二優先'));
+  assert.ok(cards[2].textContent.startsWith('#3第二優先'), 'number and tier chip');
   assert.ok(cards[2].textContent.includes('新進展： 新版'));
   assert.deepEqual(all(cards[2]).filter((e) => e.className === 'pill').map((e) => e.textContent), ['A1 agent 架構與 harness', 'B1 安全、隱私與合規工具']);
   const refs = all(cards[0]).find((e) => e.className === 'refs');
