@@ -1,11 +1,11 @@
 // Service worker: keeps the app shell available offline (N2). Data is not cached here; the page keeps its
 // own copy of the member's data in IndexedDB. Supabase requests pass straight through.
-const VERSION = 'vocab-2026-12-22-research-issue';
+const VERSION = 'vocab-2026-12-22-review-research';
 const SHELL = [
-  './', 'index.html', 'base.css', 'desk.css', 'desk.css?v=slots', 'theme.js', 'js/edition.js', 'companions.css', 'js/companions.js', 'js/scenery.js',
+  './', 'index.html', 'base.css', 'desk.css', 'desk.css?v=review', 'theme.js', 'js/edition.js', 'companions.css', 'js/companions.js', 'js/scenery.js',
   'assets/dawn.webp', 'assets/night.webp', 'manifest.webmanifest', 'icon.svg', 'favicon-32.png', 'apple-touch-icon.png',
   'icon-192.png', 'icon-512.png', 'icon-maskable-512.png',
-  'js/api.js', 'js/app.js', 'js/app.js?v=slots', 'js/bank.js', 'js/bank.js?v=slots', 'js/comprehension.js', 'js/config.js', 'js/date.js', 'js/lemma.js', 'js/outbox.js',
+  'js/api.js', 'js/app.js', 'js/app.js?v=review', 'js/bank.js', 'js/bank.js?v=review', 'js/comprehension.js', 'js/config.js', 'js/date.js', 'js/lemma.js', 'js/outbox.js',
   'js/queue.js', 'js/speech.js', 'js/store.js', 'js/util.js',
   // AI research pages (research/*): the pages and code only; research content always comes from the network.
   'research.html', 'research-history.html', 'research/app.js', 'research/model.js', 'research/render.js',

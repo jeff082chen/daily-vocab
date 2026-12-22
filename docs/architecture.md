@@ -66,7 +66,7 @@
 
 ## 新字攝取（R10、R11）
 
-台北日期為準。產製教材的排程照常寫入五個共用新字。分配個人字卡發生在網站載入資料時。見 [分配規則測試](../tests/db/split_intake.test.sql)。
+台北日期為準。產製教材的排程在新字日寫入五個共用新字，複習日不寫新字（見下方「新字日與複習日」）。分配個人字卡發生在網站載入資料時。見 [分配規則測試](../tests/db/split_intake.test.sql)。
 
 | 類別 | 正常負荷下的自動額度 | 選取順序 |
 |---|---|---|
@@ -76,9 +76,13 @@
 
 同字只算一次，當日教材優先於自訂，自訂優先於補學。共用字遇到同 slug 個人字時沿用個人字。未用額度不跨類流用。教材發布前可先排自訂與補學，發布後仍能補足教材。教材上限設為 0 會關閉三類自動額度。舊設定高於 5 時以 5 計。
 
-負荷取今天未完成的到期字數和未來七天平均每日到期字數的較大值。超過門檻（預設 30）即停止自訂與補學，當日教材額度降為 `max(0, floor(cap × (2 − load/limit)))`。手動多學可超出各類額度，先補今日教材，再選自訂和舊教材，每日合計最多 30 個。跳過時移除當日尚未操作的字，保留已有事件的字。
+負荷由 `private.review_load` 計算，取今天到期字數（含今天已複習的字）和未來七天平均每日到期字數（不含今天已複習的字）的較大值。複習不會改變負荷，所以做完複習後重整不會補回被減掉的新字；封存或調整門檻等真正的負荷變化才會。超過門檻（預設 30）即停止自訂與補學，當日教材額度降為 `max(0, floor(cap × (2 − load/limit)))`。手動多學可超出各類額度，先補今日教材，再選自訂和舊教材，每日合計最多 30 個。跳過時移除當日尚未操作的字，保留已有事件的字。
 
-`private.intake_selection` 在各類內先計入已開始的字，再選出缺額，避免重整重複入列。寫入時以每位使用者的交易鎖序列化，降額不撤回既有卡片。`private.intake_plan` 移除內部 ID，保留既有欄位並新增 `lesson`、`custom`、`backlog` 三類實際開始數。`auto` 為當日教材額度，`target` 為可自動排入的總數加手動名額，`started` 為已開始總數。
+`private.intake_selection` 在各類內先計入已開始的字，再選出缺額，避免重整重複入列。`review_day` 表示今天的共用教材沒有新字。寫入時以每位使用者的交易鎖序列化，降額不撤回既有卡片。`private.intake_plan` 移除內部 ID，保留既有欄位並新增 `lesson`、`custom`、`backlog` 三類實際開始數。`auto` 為當日教材額度，`target` 為可自動排入的總數加手動名額，`started` 為已開始總數。
+
+## 新字日與複習日（R10、R22）
+
+`private.lesson_plan(today)` 以 `private.app_config.notify_user`（Jeffrey）的負荷與 `review_limit` 判斷：負荷超過門檻且候選舊字至少 3 個時為 `review`，否則為 `new`。`review_words` 是 Jeffrey 的共用字卡中，未封存、未暫停、未達已掌握、且前 7 天教材沒用過的字，依目前記得的機率由低到高取 8 個；個人字不進共用教材。`scheduler_context().lesson` 帶出這份結果，`publish_day` 依 `payload.mode`（預設 `new`）驗證並拒絕與 `lesson_plan` 不符的模式：複習日 `words` 必須為空，`weak` 為 6–8 個（候選少於 6 個時全部）Jeffrey 仍在複習的共用舊字。複習日的 `days.new_words` 為空陣列，網頁以此顯示「複習日」與「本期複習字」。教材是共用的，複習日當天所有使用者都沒有當日教材新字，自訂與補學仍依各自的負荷。見 [複習日測試](../tests/db/review_day.test.sql)。
 
 ## 自行加字（R13–R17）
 
@@ -92,8 +96,8 @@
 
 排程透過 Supabase MCP 執行 SQL，因此擁有管理員權限；「只能透過函式寫入」是 prompt 層的約定，函式負責驗證內容。函式放在不對外公開的 `private` schema：
 
-- `private.scheduler_context()`：今天的日期、已存在的 slug、近期主題與網址、Jeffrey 較弱的字、所有使用者的頑固字（含評分歷史與上次特訓教材）、Jeffrey 的統計。
-- `private.publish_day(payload, dry_run)`：在一個交易中驗證並寫入 5 個新字與當天課程；`dry_run => true` 只驗證不寫入。
+- `private.scheduler_context()`：今天的日期、新字日或複習日（`lesson`）、已存在的 slug、近期主題與網址、Jeffrey 較弱的字、所有使用者的頑固字（含評分歷史與上次特訓教材）、Jeffrey 的統計。
+- `private.publish_day(payload, dry_run)`：在一個交易中驗證並寫入當天課程（新字日 5 個新字，複習日沒有新字）；`dry_run => true` 只驗證不寫入。
 - `private.fulfill_request(payload)`：補齊一個自行加入的字。
 - `private.save_clinic(payload)`：驗證並寫入一份特訓教材，同時記錄 `clinic` 事件。頑固字在判定後的下一次排程（隔天早上）就會處理（R19）。
 
@@ -168,7 +172,7 @@
 ## 測試
 
 - `npm test`：前端純邏輯（日期、佇列、單字庫篩選、HTML 跳脫、事件佇列與離線套用、詞形比對、學習夥伴主題與動作、service worker 快取清單），以及研究頁的 Markdown 渲染安全性、連結過濾、分頁與模組隔離。
-- `npm run test:db`（`scripts/test-db.sh`）：建立暫時資料庫，依序套用 Supabase stub、v1 基準 schema、v1 測試資料與後續 migration，然後執行 `tests/db/*.test.sql`：FSRS 向量比對、遷移結果、重播與復原、RLS 隔離、排程函式、第二階段的新字攝取、自行加字、回饋與來源規範，第三階段的設定權限，第四階段的訓練資料、個人參數寫入與校準，句意題的驗證與補題（`comprehension.test.sql`），以及 AI 研究摘要的存檔函式、讀者權限與 RPC（`research.test.sql`）和歷史資料匯入（`research_import.test.sql`）。需要 Postgres 與 superuser（`PGHOST`、`PGUSER` 等環境變數）。
+- `npm run test:db`（`scripts/test-db.sh`）：建立暫時資料庫，依序套用 Supabase stub、v1 基準 schema、v1 測試資料與後續 migration，然後執行 `tests/db/*.test.sql`：FSRS 向量比對、遷移結果、重播與復原、RLS 隔離、排程函式、第二階段的新字攝取與複習日（`review_day.test.sql`）、自行加字、回饋與來源規範，第三階段的設定權限，第四階段的訓練資料、個人參數寫入與校準，句意題的驗證與補題（`comprehension.test.sql`），以及 AI 研究摘要的存檔函式、讀者權限與 RPC（`research.test.sql`）和歷史資料匯入（`research_import.test.sql`）。需要 Postgres 與 superuser（`PGHOST`、`PGUSER` 等環境變數）。
 - `python -m unittest discover tests/py`：以模擬的評分紀錄驗證擬合程式（需先安裝 `scripts/requirements-fsrs.txt`）。
 - GitHub Actions（`.github/workflows/test.yml`）在每個 PR 與推送到 main 時執行以上三組測試。
 - `tests/browser/study.py` 使用 Playwright、合成教材與模擬 API，在 320、390、820、1280 px 下測試學習、遮義、句意練習、字卡、學習夥伴預覽與模式、匿名主題、研究陪讀與跨分頁偏好、專注模式、切換帳號與研究頁，另測雙分頁離線評分、復原與重連。375 × 667 觸控測試涵蓋長字卡、連續評分、最後一張的反應、特訓答錯、句意練習的表情、查字與研究導讀。此測試排除 service worker，尚未納入 CI。
