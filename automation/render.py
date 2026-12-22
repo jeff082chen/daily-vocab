@@ -23,7 +23,7 @@ def render(job,env):
             src='from (\n'+view+'\nwhere s.user_id=(select user_id from public.settings)\n)'
             text,count=re.subn(r'from (?:public\.)?set_log\b( sl| l\b)?',lambda m:src+(m[1] or ' as sl'),text)
             if count<1 or re.search(r'from (?:public\.)?set_log\b',text,re.I):raise ValueError('review view mapping')
-        if job=='research':text=text.replace('<部署指定的 agent>','opus-local-3d' if env=='local' else 'chatgpt-3d')
+        if job=='research':text=text.replace('<部署指定的 agent>','astra-local-3d' if env=='local' else 'chatgpt-3d')
         parts.append(text)
     return '\n\n'.join(parts)+'\n'
 if __name__=='__main__':
