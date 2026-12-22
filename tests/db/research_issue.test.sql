@@ -128,6 +128,7 @@ do $$ declare rows jsonb := public.research_archive(0, '', ''); first jsonb; beg
   perform pg_temp.check(first->>'zh' = '合併兩篇' and first->>'note' = '兩篇一起看。' and first->>'published' = '2000-02-01', 'card fields');
   perform pg_temp.check(first->'topics' = '["eval"]', 'topics');
   perform pg_temp.check(jsonb_array_length(public.research_archive(0, '2402.00002', '')) = 2, 'search finds the entry in both issues');
+  perform pg_temp.check(public.research_report('2000-02-03')->'content'->>'intro' = '本期範圍延伸一天。' and jsonb_array_length(public.research_report('2000-02-03')->'content'->'entries') = 5, 'report carries its content');
   perform pg_temp.check(jsonb_array_length(public.research_archive(0, '', 'release')) = 1, 'category filter');
   perform pg_temp.check(not has_function_privilege('ai_research.save_issue(uuid,date,date,date,jsonb)', 'EXECUTE'), 'readers cannot save');
   perform pg_temp.check(not has_function_privilege('ai_research.issue_problems(date,jsonb)', 'EXECUTE'), 'readers cannot call helpers');

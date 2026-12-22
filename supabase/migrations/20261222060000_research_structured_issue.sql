@@ -286,3 +286,12 @@ LANGUAGE sql STABLE SECURITY INVOKER SET search_path=pg_catalog AS $$
  GROUP BY coalesce(ri.report_date,i.first_covered), ri.report_date, ri.rank, ri.category, CASE WHEN ri.rank IS NULL THEN i.id END
  ORDER BY covered DESC,ri.rank NULLS LAST,id LIMIT 51 OFFSET greatest(coalesce(p_offset,0),0)) x
 $$;
+
+-- The report page lays out structured issues itself (collapsible sections, swipeable entries); older issues
+-- have no content and keep their Markdown.
+CREATE OR REPLACE FUNCTION public.research_report(p_date date DEFAULT NULL) RETURNS jsonb LANGUAGE sql STABLE SECURITY INVOKER SET search_path=pg_catalog AS $$
+ SELECT jsonb_build_object('report_date',report_date,'window_start',window_start,'window_end',window_end,'markdown',markdown,'content',content)
+ FROM ai_research.reports
+ WHERE report_date <= (now() AT TIME ZONE 'Asia/Taipei')::date AND (p_date IS NULL OR report_date=p_date)
+ ORDER BY report_date DESC LIMIT 1
+$$;

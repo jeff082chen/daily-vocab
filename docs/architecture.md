@@ -216,6 +216,8 @@ migration：`20261210114745_create_ai_research_digest.sql`（結構與存檔函�
 
 本期目錄取自已渲染標題的純文字，使用本頁產生的章節序號，隨摘要一起清除。摘要內容由排程從網頁整理而來，視為不可信資料。`render.js` 只用 `createElement` 與文字節點建立 DOM，不解析 HTML，因此內容中的 `<script>`、`<img onerror>` 等都只會顯示為文字。支援的 Markdown 子集：標題、段落、項目與編號清單、引言、程式碼區塊、分隔線、簡單表格、粗體、斜體、行內程式碼、`[文字](https://…)` 與裸露的 https 網址。連結只接受不含帳密的 `https:` 網址，其他（`javascript:`、`data:`、`http:`）一律顯示為文字，外部連結加上 `rel="noopener noreferrer"`。`tests/js/research.test.js` 以沒有 HTML 解析器的假 DOM 驗證這些規則。
 
+有結構化內容（`content`）的期數不走 Markdown：`renderIssue` 把研究、應用、發布與來源限制各做成可收合的區塊，每區的項目是一列可左右滑動的字卡（scroll-snap，加上前後按鈕與方向鍵，列高跟著目前這張卡），原文連結收在每張卡的「原文（n）」裡，點了才展開；主題覆蓋檢核與廠商查核也預設收起。歷史紀錄卡片的多個來源同樣收在「原文」裡。沒有 `content` 的舊期數照原 Markdown 顯示。
+
 ### 登入狀態
 
 研究頁建立自己的 supabase-js client，與單字本共用瀏覽器中同一份 session，所以在任一頁登入或登出都會反映到另一頁。換帳號、登出或權限變更時，頁面清空內容並以版本號丟棄過期的回應；回到分頁時（每分鐘最多一次）重新確認 `research_access()`，權限被撤銷就清空畫面，仍有權限則保留已載入的分頁與搜尋結果。離線且 session 過期時顯示離線說明，而不是要求輸入密碼。

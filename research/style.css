@@ -95,3 +95,37 @@ body[data-page=report] #reader{display:grid;grid-template-columns:minmax(0,1fr) 
   #research-cover .editor{right:4%}
   #research-cover .credit{font-size:12px}
 }
+
+/* Structured issues: collapsible categories, a swipeable deck of entries, sources folded away. */
+.report .intro{color:var(--muted)}
+.report details.cat{border-top:1px solid var(--line)}
+.report details.cat:first-child,.report .intro+details.cat{border-top:0}
+.report details.cat>summary{display:flex;align-items:center;gap:10px;list-style:none;min-height:56px;padding:6px 0}
+.report details.cat>summary::-webkit-details-marker{display:none}
+.report details.cat>summary h2{margin:0;padding:0;border:0;flex:1;font-size:21px}
+.report details.cat>summary .count{color:var(--muted);font-size:14px}
+.report details.cat>summary::after{content:'';width:9px;height:9px;border:solid var(--muted);border-width:0 2px 2px 0;transform:rotate(45deg);margin:0 6px 4px}
+.report details.cat[open]>summary::after{transform:rotate(-135deg);margin-bottom:-4px}
+.report details.cat[open]{padding-bottom:18px}
+.deck-nav{display:flex;align-items:center;gap:8px;margin:0 0 10px}
+.deck-nav .pos{margin-right:auto;color:var(--muted);font-size:14px}
+.deck-nav button{min-width:44px;min-height:44px;padding:0;font-size:20px}
+.deck{display:grid;position:relative;grid-auto-flow:column;grid-auto-columns:calc(100% - 22px);gap:10px;align-items:start;overflow-x:auto;overflow-y:hidden;transition:height .2s;scroll-snap-type:x mandatory;overscroll-behavior-x:contain;padding:2px 2px 8px}
+.issue-card{scroll-snap-align:start;scroll-snap-stop:always;border:1px solid var(--line);border-radius:14px;padding:18px 18px 8px;background:var(--surface);min-width:0}
+.issue-card .kicker{margin:0 0 4px;color:var(--brand);font-size:13px;font-weight:600;letter-spacing:.02em}
+.issue-card h3{margin:0 0 6px;font-size:18px;line-height:1.45}
+.issue-card .meta{margin:0 0 12px;color:var(--muted);font-size:14px;line-height:1.6}
+.issue-card p{margin:0 0 12px;line-height:1.85}
+.issue-card .body p,.issue-card .body li{line-height:1.85}
+.issue-card .body ul{margin:0 0 12px;padding-left:1.3em}
+.issue-card .limits{color:var(--muted);font-size:15px}
+.issue-card .tags{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 6px}
+.refs{margin:4px 0 8px}
+.refs summary{color:var(--brand);font-size:14px;font-weight:600;min-height:44px;display:flex;align-items:center}
+.refs ul{margin:0 0 8px;padding-left:1.2em;font-size:14px;line-height:1.6}
+.refs li{margin:4px 0;overflow-wrap:anywhere}
+.report details.sub{margin-top:12px}
+.report details.sub>summary{color:var(--brand);font-weight:600;min-height:44px;display:flex;align-items:center}
+@media (min-width:1100px){.deck{grid-auto-columns:calc(100% - 64px)}}
+@media (max-width:600px){.report:has(details.cat){padding:14px}.issue-card{padding:14px 14px 6px}.issue-card h3{font-size:17px}}
+@media (prefers-reduced-motion:reduce){.deck{transition:none}}
