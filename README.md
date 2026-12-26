@@ -96,13 +96,13 @@ pip install -r scripts/requirements-fsrs.txt && python -m unittest discover test
 
 研究動態和應用各精選最多 15 項，前沿產品與模型發布另列完整清單，不設項數上限。資料來源包括官方公告、更新日誌和模型卡，區分預覽、正式上市與開放權重。每期重查上期截止日並去重，漏跑時往前補到上次存檔。
 
-Hermes webmaster 的排程「Daily Vocab · AI 研究摘要（每三日）」每天 06:57 檢查上期涵蓋截止日（`window_end`），滿 3 天或尚無存檔才產生新摘要。指示在 [`schedule/ai-research.md`](schedule/ai-research.md)，同樣以 repo 為正式版本，合併後再手動套用到 Hermes webmaster 的排程設定。三個排程各自獨立：彼此不呼叫，單字與擬合共用學習資料，研究摘要獨立存放，其中一個失敗不影響其他兩個。
+Hermes webmaster 的排程「Daily Vocab · AI 研究摘要（每五日）」每天 06:57 檢查上期涵蓋截止日（`window_end`），滿 5 天或尚無存檔才產生新摘要。指示在 [`schedule/ai-research.md`](schedule/ai-research.md)，同樣以 repo 為正式版本，合併後再手動套用到 Hermes webmaster 的排程設定。三個排程各自獨立：彼此不呼叫，單字與擬合共用學習資料，研究摘要獨立存放，其中一個失敗不影響其他兩個。
 
 | 排程 | 平台與時間（台北） | 指示 | 寫入 |
 | --- | --- | --- | --- |
 | Daily Vocab · 每日英文教材 | Hermes webmaster，每天 06:51 | `schedule/chatgpt-daily.md`（教材規格：`schedule/prompt.md`） | `private.publish_day` 等單字函式 |
 | Daily Vocab · FSRS 每月擬合 | Hermes webmaster，每月 1 日 04:00 | `schedule/optimizer.md` | `private.set_user_weights` |
-| Daily Vocab · AI 研究摘要（每三日） | Hermes webmaster，每天 06:57 檢查，滿 3 天才生成 | `schedule/ai-research.md` | `research_save.py` → `ai_research.save_issue` |
+| Daily Vocab · AI 研究摘要（每五日） | Hermes webmaster，每天 06:57 檢查，滿 5 天才生成 | `schedule/ai-research.md` | `research_save.py` → `ai_research.save_issue` |
 
 ## AI 研究摘要
 

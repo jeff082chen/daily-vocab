@@ -11,6 +11,16 @@ import research_save as rs  # noqa: E402
 
 
 class Helpers(unittest.TestCase):
+    def test_start_waits_five_calendar_days(self):
+        for date, status in [('2026-12-28', 'too_soon'), ('2026-12-29', 'too_soon'),
+                             ('2026-12-30', 'started'), ('2027-01-01', 'started')]:
+            with self.subTest(date=date), mock.patch.object(rs, 'summary_of', return_value=None), \
+                    mock.patch.object(rs, 'run_sql', side_effect=['2026-12-25', '{}', 'id']) as sql, \
+                    mock.patch('builtins.print') as output:
+                rs.cmd_start(mock.Mock(date=date, agent='test'))
+                self.assertEqual(rs.json.loads(output.call_args.args[0])['status'], status)
+                self.assertEqual(sql.call_count, 1 if status == 'too_soon' else 3)
+
     def test_literal_tag_never_occurs_in_the_text(self):
         with mock.patch.object(rs.secrets, 'token_hex', side_effect=['aaaaaaaaaaaa', 'bbbbbbbbbbbb']):
             text = "x $jaaaaaaaaaaaa$ '; drop table y; --"

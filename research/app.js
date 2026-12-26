@@ -58,7 +58,7 @@ async function loadReport(token) {
   head.replaceChildren(); target.replaceChildren();
   if (!data) {
     head.append(node('h2', wanted ? '找不到 ' + wanted + ' 的摘要' : '尚無研究摘要'),
-      node('p', wanted ? '這一天沒有已存檔的摘要，可到歷史紀錄查看其他日期。' : '每 3 天的排程完成並存檔後，摘要會顯示在這裡。', 'meta'));
+      node('p', wanted ? '這一天沒有已存檔的摘要，可到歷史紀錄查看其他日期。' : '每 5 天的排程完成並存檔後，摘要會顯示在這裡。', 'meta'));
     return;
   }
   const today = taipeiDate();

@@ -124,7 +124,7 @@ def cmd_start(a):
         print(notice(a.date, info, ['（本日已有存檔，未重新搜尋或寫入）']))
         return
     last = run_sql("SELECT max(window_end) FROM ai_research.reports;")
-    if last and dt.date.fromisoformat(a.date) < dt.date.fromisoformat(last) + dt.timedelta(days=3):
+    if last and dt.date.fromisoformat(a.date) < dt.date.fromisoformat(last) + dt.timedelta(days=5):
         print(json.dumps({'status': 'too_soon', 'date': a.date, 'last_window_end': last}, ensure_ascii=False))
         return
     state = json.loads(run_sql("""SELECT json_build_object('today',(now() AT TIME ZONE 'Asia/Taipei')::date,

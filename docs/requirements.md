@@ -63,7 +63,7 @@
 - **R24** 排程只能透過受驗證的資料庫函式寫入資料。函式負責檢查 JSON 結構、id 格式、必要欄位和網址協定，而且只能寫入教材內容，不能修改任何人的複習狀態。
 - **R25** 來源規範改為明確的網域允許清單與封鎖清單，要求排程寫入前自我檢查，並記錄來源網域以便事後統計合規率。
 - **R26** 推播通知只發給 Jeffrey，其他使用者在網頁上查看。
-- **R27** 每日執行指示為 `schedule/chatgpt-daily.md`，教材規格由 `schedule/prompt.md` 補充。每月擬合與每 3 天研究摘要分別對應 `schedule/optimizer.md`、`schedule/ai-research.md`。修改後同步實際排程並回讀比對。
+- **R27** 每日執行指示為 `schedule/chatgpt-daily.md`，教材規格由 `schedule/prompt.md` 補充。每月擬合與每 5 天研究摘要分別對應 `schedule/optimizer.md`、`schedule/ai-research.md`。修改後同步實際排程並回讀比對。
 
 ### 單字庫與閱讀
 
